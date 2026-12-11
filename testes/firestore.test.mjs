@@ -19,7 +19,7 @@ let env;
 let db;
 
 const regras = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8')
-  .replace('UID_DO_PAI', PAI).replace('UID_DO_JOAO', 'uid-joao');
+  .replace('UID_DO_PAI', PAI);
 
 before(async () => {
   if (!comEmulador) return;

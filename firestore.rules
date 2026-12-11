@@ -6,8 +6,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function autorizado() {
       return request.auth != null && request.auth.uid in [
-        'UID_DO_PAI',
-        'UID_DO_JOAO'
+        'UID_DO_PAI', // trocar pelo UID do pai depois do primeiro login dele
+        'JkD1qMquKDSGeYiP4QaiKJ8GyL32' // João
       ];
     }
 

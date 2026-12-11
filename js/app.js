@@ -2,7 +2,7 @@
  * Início do app: rotas (pelo endereço, #/...), login com o Google e leitura dos dados de cada tela.
  */
 import * as dados from './dados.js';
-import { aoErroTardio } from './acoes.js';
+import { aoErroTardio, definirEmbrulho } from './acoes.js';
 import { db, entrar, sair, aoMudarUsuario } from './banco.js';
 import {
   esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar,
@@ -449,6 +449,19 @@ function iniciar() {
     dados.zerar();
     if (!u) return mostrarEntrar();
     comecar();
+  });
+  // Cada gravação mostra o "Carregando" por pelo menos meio segundo: é o sinal de que salvou (os avisos de
+  // confirmação não aparecem mais, e a gravação no Firebase costuma ser instantânea).
+  definirEmbrulho(async (f) => {
+    mostrarCarregando();
+    const inicio = Date.now();
+    try {
+      return await f();
+    } finally {
+      const falta = 500 - (Date.now() - inicio);
+      if (falta > 0) await new Promise((ok) => setTimeout(ok, falta));
+      esconderCarregando();
+    }
   });
   aoErroTardio((erro) => mostrarErro('Uma alteração feita sem internet não foi aceita pelo servidor e foi desfeita: ' + textoErro(erro)));
   const conexao = () => {

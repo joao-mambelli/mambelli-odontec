@@ -532,8 +532,12 @@ const ACOES = {
 };
 
 /** Executa uma ação pelo nome (como as telas faziam com o backend). Devolve { id, ... }. */
+// O app embrulha cada ação para mostrar o "Carregando" (os testes rodam sem embrulho).
+let embrulho = null;
+export function definirEmbrulho(f) { embrulho = f; }
+
 export async function executar(acao, parametros = {}) {
   const fn = ACOES[acao];
   if (!fn) throw new Error('Ação desconhecida: ' + acao);
-  return fn(parametros);
+  return embrulho ? embrulho(() => fn(parametros)) : fn(parametros);
 }
