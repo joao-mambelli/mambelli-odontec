@@ -4,7 +4,7 @@
 import * as dados from './dados.js';
 import { chaveGuardada, ErroApi } from './api.js';
 import {
-  esc, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar,
+  esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar,
 } from './ui.js';
 import { mascaraReais } from './regras.js';
 import { ligarTeclado } from './teclado.js';
@@ -471,9 +471,8 @@ document.addEventListener('contextmenu', (e) => {
   const ind = document.createElement('div');
   ind.className = 'puxar';
   ind.setAttribute('aria-hidden', 'true');
-  ind.innerHTML = `<svg class="anel" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
-    <circle class="trilho" cx="22" cy="22" r="20"/><circle class="progresso" cx="22" cy="22" r="20"/></svg>
-    <div class="girando"></div>`;
+  // O mesmo desenho do "Carregando" (dente com engrenagem), no mesmo tamanho.
+  ind.innerHTML = ICONE_CARREGANDO;
   document.body.appendChild(ind);
   const fundo = document.createElement('div');
   fundo.className = 'puxar-fundo';
@@ -491,11 +490,12 @@ document.addEventListener('contextmenu', (e) => {
     }
     return null;
   };
-  // O indicador desce de cima da tela enquanto um círculo vai se completando. Ele anda só até
-  // 75% do caminho; no finalzinho da puxada (círculo completo) pula para o centro da tela, como
-  // um ímã, e só recarrega se o dedo for solto com ele lá. Voltando a puxada, ele se solta.
-  const CIRC = 2 * Math.PI * 20;
-  const arco = () => ind.querySelector('.progresso');
+  // O dente com a engrenagem desce do topo da tela e a engrenagem gira aos poucos com a puxada
+  // (uma volta inteira até o ponto de recarregar). Ele anda só até 75% do caminho; no finalzinho
+  // da puxada pula para o centro da tela, como um ímã, e só recarrega se o dedo for solto com ele
+  // lá. Voltando a puxada, ele se solta. Ao soltar, o "Carregando" aparece no mesmo lugar, com a
+  // engrenagem na mesma posição (volta inteira = 0°), e ela passa a girar sozinha.
+  const engrenagem = () => ind.querySelector('.eng');
   let preso = false;
   const posicionar = (d, solto) => {
     const p = Math.min(avanco(d) / PRONTO, 1);
@@ -510,13 +510,15 @@ document.addEventListener('contextmenu', (e) => {
     preso = agoraPreso;
     ind.classList.toggle('solto', solto);
     ind.classList.toggle('pronto', preso);
-    const centro = window.innerHeight / 2 - 32;
-    const y = preso ? centro : -72 + (centro + 72) * 0.75 * p;
+    const alto = ind.offsetHeight;
+    const centro = window.innerHeight / 2 - alto / 2;
+    const topo = -alto - 8;
+    const y = preso ? centro : topo + (centro - topo) * 0.75 * p;
     ind.style.transform = `translateY(${y}px)`;
     ind.style.opacity = d > 8 ? '1' : '0';
     fundo.classList.toggle('solto', solto);
     fundo.style.opacity = String(preso ? 1 : p * 0.85);
-    arco().style.strokeDashoffset = String(CIRC * (1 - (preso ? 1 : p)));
+    engrenagem().style.transform = `rotate(${360 * (preso ? 1 : p)}deg)`;
   };
   const DEDO_PRONTO = -RESISTENCIA * Math.log(1 - PRONTO);
   // Só nas telas principais com dados que mudam: Ordens de Serviço, Clientes e Estatísticas.

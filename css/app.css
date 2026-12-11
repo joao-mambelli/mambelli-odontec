@@ -431,13 +431,15 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
   position: fixed; inset: 0; z-index: 1000; background: var(--fundo-carregando);
   display: flex; align-items: center; justify-content: center; cursor: progress;
 }
-/* A mesma bolha do "puxe para recarregar", no mesmo lugar (centro da tela): continua a animação. */
-.carregando-bolha {
-  width: 64px; height: 64px; border-radius: 32px; background: #FFFFFF; box-shadow: 0 2px 12px rgba(22, 32, 28, 0.25);
-  display: flex; align-items: center; justify-content: center;
-}
+.carregando-bolha { display: flex; align-items: center; justify-content: center; }
 .girando { width: 44px; height: 44px; border-radius: 22px; border: 4px solid var(--verde-claro); border-top-color: var(--primaria); animation: girar 0.9s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .girando { animation-duration: 2.5s; } }
+/* Sem bolha: o fundo é o contorno branco do próprio desenho. Largura = 25% do lado mais estreito da tela. */
+.carregando-icone { width: 25vmin; height: calc(25vmin * 222 / 236); display: block; filter: drop-shadow(0 2px 8px rgba(22, 32, 28, 0.3)); }
+/* Dente parado; engrenagem girando em torno do próprio centro (84, 110 no desenho). */
+.carregando-icone .eng { transform-origin: 84px 110px; }
+/* Só no "Carregando" a engrenagem gira sozinha; na puxada ela gira com o dedo (app.js). */
+.carregando .carregando-icone .eng { animation: girar 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .girando { animation-duration: 2.5s; } .carregando .carregando-icone .eng { animation-duration: 4s; } }
 
 /* ---------- Primeiro acesso e falhas ---------- */
 .tela-centro { padding: calc(48px + env(safe-area-inset-top)) 24px 24px; align-items: stretch; gap: 14px; overflow-y: auto; }
@@ -588,10 +590,8 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 
 /* ---------- Puxar para recarregar ---------- */
 .puxar {
-  position: fixed; left: 50%; top: 0; z-index: 950; width: 64px; height: 64px; margin-left: -32px;
-  border-radius: 32px; background: #FFFFFF; box-shadow: 0 2px 12px rgba(22, 32, 28, 0.25);
-  display: flex; align-items: center; justify-content: center; color: var(--primaria); pointer-events: none;
-  transform: translateY(-72px); opacity: 0;
+  position: fixed; left: 0; right: 0; top: 0; z-index: 950; display: flex; justify-content: center;
+  pointer-events: none; transform: translateY(-110%); opacity: 0;
 }
 :root { --fundo-carregando: rgba(22, 32, 28, 0.55); }
 /* Fundo que escurece aos poucos com a puxada, até ficar igual ao do "Carregando". */
@@ -601,13 +601,6 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .puxar.solto { transition: transform 0.2s ease, opacity 0.2s ease; }
 /* Pulo para o centro (ímã) e de volta: rápido e passando um pouco do ponto. */
 .puxar.pulando { transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease; }
-/* Mesmo tamanho e cores do "Carregando" (44 px, traço 4 px). O círculo se completa com a puxada. */
-.puxar .anel { transform: rotate(-90deg); }
-.puxar .anel circle { fill: none; stroke-width: 4; }
-.puxar .trilho { stroke: var(--verde-claro); }
-.puxar .progresso { stroke: var(--primaria); stroke-linecap: round; stroke-dasharray: 125.66; stroke-dashoffset: 125.66; }
-.puxar.pronto .progresso { stroke-linecap: butt; }
-.puxar .girando { display: none; }
 /* Ao recarregar, quem aparece no mesmo lugar é o "Carregando": o indicador some na hora. */
 .puxar.recarregando { opacity: 0 !important; transition: none !important; }
 .chips-grade .chip-pag { width: 100%; justify-content: center; padding: 0 10px; }
