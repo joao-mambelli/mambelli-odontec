@@ -311,10 +311,7 @@ export function telaFormOS({ raiz }) {
       <div class="tab-linha tab-total"><span>Total da OS</span><span>${reais(tot.total)}</span></div>`;
   }
 
-  /**
-   * Folha "Adicionar equipamento": escolha numa lista suspensa desenhada dentro da própria folha (o <select>
-   * nativo abria a lista fora da folha, atrás do fundo escuro); escolhido = equipamento já selecionado.
-   */
+  /** Folha "Adicionar equipamento": escolha numa lista suspensa; escolhido = equipamento já selecionado. */
   function escolherEquipamento(escolhido = '') {
     const c = dados.cliente(r.ClienteID);
     const naOS = new Set(r.itens.map((i) => i.EquipamentoID));
@@ -322,56 +319,25 @@ export function telaFormOS({ raiz }) {
     if (naOS.has(escolhido) || !equips.some(({ e }) => e.ID === escolhido)) escolhido = '';
     const rotuloEquip = (e) => {
       const ident = textoIdentificacao(e.NumeroSerie);
-      return nomeEquipamento(e) + (ident ? ' · ' + ident : '');
-    };
-    const textoEscolha = (id) => {
-      const achado = equips.find(({ e }) => e.ID === id);
-      return achado ? esc(rotuloEquip(achado.e)) : '<span class="escolha-vazia">Escolha o equipamento</span>';
+      return nomeEquipamento(e) + (ident ? ' · ' + ident : '') + (naOS.has(e.ID) ? ' (já está na OS)' : '');
     };
     const f = abrirFolha(`<h2 id="tit-add-equip" class="folha-titulo">Adicionar equipamento</h2>
       ${equips.length
-        ? `<div class="grupo"><span id="rot-equip-os" class="rot">Equipamentos de ${esc(c ? c.Nome : '')}</span>
-            <button type="button" id="equip-os" class="campo escolha" aria-haspopup="listbox" aria-expanded="false" aria-controls="lista-equip-os" aria-labelledby="rot-equip-os equip-os">
-              <span data-texto>${textoEscolha(escolhido)}</span>${icone.seta(18)}
-            </button>
-            <div id="lista-equip-os" class="lista-folha escolha-lista" role="listbox" aria-labelledby="rot-equip-os" hidden>
-              ${equips.map(({ e }) => `<button type="button" role="option" class="opcao-folha${naOS.has(e.ID) ? ' desativada' : ''}${e.ID === escolhido ? ' sel' : ''}" data-id="${esc(e.ID)}" aria-selected="${e.ID === escolhido}"${naOS.has(e.ID) ? ' disabled' : ''}>
-                <span>${esc(nomeEquipamento(e))}${textoIdentificacao(e.NumeroSerie) || naOS.has(e.ID)
-                  ? `<span class="d">${esc([textoIdentificacao(e.NumeroSerie), naOS.has(e.ID) ? 'Já está na OS' : ''].filter(Boolean).join(' · '))}</span>` : ''}</span>
-              </button>`).join('')}
-            </div></div>`
+        ? `<div class="grupo"><label for="equip-os" class="rot">Equipamentos de ${esc(c ? c.Nome : '')}</label>
+            <select id="equip-os" class="campo">
+              <option value=""${escolhido ? '' : ' selected'} disabled>Escolha o equipamento</option>
+              ${equips.map(({ e }) => `<option value="${esc(e.ID)}"${naOS.has(e.ID) ? ' disabled' : ''}${e.ID === escolhido ? ' selected' : ''}>${esc(rotuloEquip(e))}</option>`).join('')}
+            </select></div>`
         : `<p class="folha-texto">Equipamentos de ${esc(c ? c.Nome : '')}</p><p class="vazio vazio-peq">Este cliente ainda não tem equipamentos.</p>`}
       <a href="#/cliente/${esc(r.ClienteID)}/novo-equipamento?voltar=os" class="btn btn-secundario" data-cadastrar>${icone.mais(18)}Cadastrar outro equipamento</a>
       <button type="button" class="btn btn-primario" data-adicionar ${escolhido ? '' : 'disabled'}>Adicionar equipamento na OS</button>`, { rotulo: 'tit-add-equip' });
-    const campo = f.el.querySelector('#equip-os');
-    const lista = f.el.querySelector('#lista-equip-os');
+    const sel = f.el.querySelector('#equip-os');
     const botao = f.el.querySelector('[data-adicionar]');
-    const abrirLista = (abrir) => {
-      lista.hidden = !abrir;
-      campo.setAttribute('aria-expanded', String(abrir));
-      if (abrir) (lista.querySelector('.sel') || lista).scrollIntoView({ block: 'nearest' });
-    };
-    if (campo) {
-      campo.addEventListener('click', () => abrirLista(lista.hidden));
-      lista.addEventListener('click', (ev) => {
-        const op = ev.target.closest('[data-id]');
-        if (!op || op.disabled) return;
-        escolhido = op.dataset.id;
-        lista.querySelectorAll('[data-id]').forEach((b) => {
-          const sel = b === op;
-          b.classList.toggle('sel', sel);
-          b.setAttribute('aria-selected', String(sel));
-        });
-        campo.querySelector('[data-texto]').innerHTML = textoEscolha(escolhido);
-        botao.disabled = false;
-        abrirLista(false);
-        campo.focus({ preventScroll: true });
-      });
-    }
+    if (sel) sel.addEventListener('change', () => { botao.disabled = !sel.value; });
     f.el.querySelector('[data-cadastrar]').addEventListener('click', f.fechar);
     botao.addEventListener('click', () => {
-      if (!escolhido) return;
-      const id = escolhido;
+      if (!sel || !sel.value) return;
+      const id = sel.value;
       f.fechar();
       r.itemEditando = { idx: -1, item: novoItem(id) };
       ir('os/form/equip');
