@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 92;
+export const VERSAO_APP = 93;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -146,7 +146,26 @@ function pararDeVigiar() {
   if (v) v.destroy();
 }
 
+// ---------- Barra de status do Android (theme-color) ----------
+// A barra de notificações usa a cor do theme-color (a do cabeçalho). Quando um fundo escuro cobre a tela,
+// ela recebe a mesma cor que o cabeçalho tem por baixo desse fundo, para escurecer junto.
+const COR_CABECALHO = [0xD1, 0xED, 0xE9];
+const COR_ESCURO = [22, 32, 28]; // mesma cor de --fundo-carregando
+const OPACIDADE_ESCURO = 0.55;
+let corBarraAtual = '';
+
+/** fracao: 0 (cor normal) a 1 (igual ao fundo do "Carregando"). */
+export function escurecerBarraStatus(fracao) {
+  const a = Math.max(0, Math.min(1, Number(fracao) || 0)) * OPACIDADE_ESCURO;
+  const cor = '#' + COR_CABECALHO.map((c, i) => Math.round(c * (1 - a) + COR_ESCURO[i] * a).toString(16).padStart(2, '0')).join('').toUpperCase();
+  if (cor === corBarraAtual) return;
+  corBarraAtual = cor;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', cor);
+}
+
 export function mostrarCarregando() {
+  escurecerBarraStatus(1);
   if (!carregando) {
     carregando = document.createElement('div');
     carregando.className = 'carregando';
@@ -188,6 +207,7 @@ if (window.navigation && typeof window.navigation.addEventListener === 'function
 
 export function esconderCarregando() {
   if (carregando && carregando.isConnected) carregando.remove();
+  escurecerBarraStatus(0);
   pararDeVigiar();
   const s = soltarCarregando;
   soltarCarregando = null;

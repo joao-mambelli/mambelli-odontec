@@ -613,6 +613,11 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 }
 :root { --fundo-carregando: rgba(22, 32, 28, 0.55); }
 /* Fundo que escurece aos poucos com a puxada, até ficar igual ao do "Carregando". */
+/* Só o desenho do puxar some aos poucos nos 20 px do topo (a máscara não mexe no fundo escuro). */
+.puxar-janela {
+  position: fixed; inset: 0; z-index: 950; pointer-events: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 20px); mask-image: linear-gradient(transparent, #000 20px);
+}
 .puxar-fundo { position: fixed; inset: 0; z-index: 940; background: var(--fundo-carregando); opacity: 0; pointer-events: none; }
 .puxar-fundo.solto { transition: opacity 0.2s ease; }
 .puxar-fundo.recarregando { opacity: 0 !important; transition: none !important; }

@@ -4,7 +4,7 @@
 import * as dados from './dados.js';
 import { chaveGuardada, ErroApi } from './api.js';
 import {
-  esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar,
+  esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar, escurecerBarraStatus,
 } from './ui.js';
 import { mascaraReais } from './regras.js';
 import { ligarTeclado } from './teclado.js';
@@ -473,7 +473,13 @@ document.addEventListener('contextmenu', (e) => {
   ind.setAttribute('aria-hidden', 'true');
   // O mesmo desenho do "Carregando" (dente com engrenagem), no mesmo tamanho.
   ind.innerHTML = ICONE_CARREGANDO;
-  document.body.appendChild(ind);
+  // Janela fixa na tela inteira com máscara: nos 20 px de cima o desenho vai sumindo, para a entrada
+  // pelo topo (logo abaixo da barra de notificações) não mostrar a borda cortada.
+  const janela = document.createElement('div');
+  janela.className = 'puxar-janela';
+  janela.setAttribute('aria-hidden', 'true');
+  janela.appendChild(ind);
+  document.body.appendChild(janela);
   const fundo = document.createElement('div');
   fundo.className = 'puxar-fundo';
   fundo.setAttribute('aria-hidden', 'true');
@@ -518,6 +524,8 @@ document.addEventListener('contextmenu', (e) => {
     ind.style.opacity = d > 8 ? '1' : '0';
     fundo.classList.toggle('solto', solto);
     fundo.style.opacity = String(preso ? 1 : p * 0.85);
+    // A barra de notificações escurece junto com o fundo (o "Carregando" assume ao recarregar).
+    if (!document.querySelector('.carregando')) escurecerBarraStatus(preso ? 1 : p * 0.85);
     engrenagem().style.transform = `rotate(${360 * (preso ? 1 : p)}deg)`;
   };
   const DEDO_PRONTO = -RESISTENCIA * Math.log(1 - PRONTO);
