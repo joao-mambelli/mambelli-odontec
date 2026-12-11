@@ -65,7 +65,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
         </div>
         <div class="grade-3-1">
           ${campo('rua', 'Rua', 'Logradouro', { marcador: 'Ex.: RUA DAS FLORES' })}
-          ${campo('num', 'Numero', 'Nº', { marcador: 'Ex.: 123' })}
+          ${campo('num', 'Numero', 'Nº', { modoTeclado: 'none', marcador: 'Ex.: 123', extra: 'data-teclado="numero" autocomplete="off"' })}
         </div>
         <div class="grade-2">
           ${campo('bairro', 'Bairro', 'Bairro', { marcador: 'Ex.: CENTRO' })}

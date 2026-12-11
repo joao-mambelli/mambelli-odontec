@@ -119,7 +119,8 @@ async function modeloCertificado(versao, nome) {
 // ---------- Entradas (o que vai impresso) ----------
 
 const so = (r, campos) => Object.fromEntries(campos.map((k) => [k, (r || {})[k] ?? '']));
-const CAMPOS_OS = ['Numero', 'ClienteNome', 'DataExpedicao', 'Desconto', 'QuemAcompanhou', 'Observacoes'];
+// Tipos, Total e Paga: a etiqueta do pagamento (pagamentoOS) e os tipos impressos dependem deles.
+const CAMPOS_OS = ['Numero', 'ClienteNome', 'DataExpedicao', 'Tipos', 'Total', 'Paga', 'Desconto', 'QuemAcompanhou', 'Observacoes'];
 const CAMPOS_ITEM = ['ID', 'EquipamentoID', 'Data', 'RenovaValidade', 'ValidaAte', 'DefeitoRelatado', 'Observacao', 'ValorCustomizado'];
 const CAMPOS_PROC = ['ItemID', 'Nome', 'Descricao', 'Observacoes', 'Quantidade', 'Unidade', 'ValorUnitario', 'GarantiaMeses', 'GarantiaAte'];
 const CAMPOS_EQUIP = ['Tipo', 'Marca', 'Modelo', 'NumeroSerie'];
@@ -213,6 +214,24 @@ export function situacaoDocumento(c, documento) {
 
 // ---------- Geração ----------
 
+/**
+ * Letras que o teclado do celular oferece mas as fontes do PDF (Inter só com latim, Helvetica) não têm:
+ * sairiam como um quadrado. "N⁰" (zero sobrescrito, no toque longo do 0) vira "Nº".
+ */
+const TROCAS_PDF = { '\u2070': 'º', '\u1D52': 'º', '\u1D43': 'ª' };
+const FORA_DA_FONTE = new RegExp('[' + Object.keys(TROCAS_PDF).join('') + ']', 'g');
+export const textoParaPdf = (s) => s.replace(FORA_DA_FONTE, (c) => TROCAS_PDF[c]);
+
+/** Aplica textoParaPdf em todos os textos da definição (imagens e SVG ficam como estão). */
+export function definicaoParaPdf(v) {
+  if (typeof v === 'string') return textoParaPdf(v);
+  if (Array.isArray(v)) return v.map(definicaoParaPdf);
+  if (!v || typeof v !== 'object') return v;
+  const r = {};
+  Object.keys(v).forEach((k) => { r[k] = k === 'image' || k === 'svg' || typeof v[k] === 'function' ? v[k] : definicaoParaPdf(v[k]); });
+  return r;
+}
+
 const arquivoDe = (bytes, nome) => new File([bytes], nome, { type: 'application/pdf' });
 const dataDe = (iso) => (iso ? formatarData(new Date(iso)) : formatarData(hojeMeioDia()));
 
@@ -220,7 +239,7 @@ const dataDe = (iso) => (iso ? formatarData(new Date(iso)) : formatarData(hojeMe
 export async function pdfVia(entrada, imagens, em = '') {
   const [pm, logo, assinatura] = await Promise.all([pdfMake(), imagemPng(imagens.logo), imagemPng(imagens.assinatura)]);
   const tiposComCert = new Set(entrada.itens.filter((x) => x.certificado && x.equipamento).map((x) => x.equipamento.Tipo));
-  const doc = await montarPdfOS((def) => pm.createPdf(def), {
+  const doc = await montarPdfOS((def) => pm.createPdf(definicaoParaPdf(def)), {
     os: entrada.os,
     itens: entrada.itens.map((x) => ({ item: x.item, procs: x.procs, equipamento: x.equipamento })),
     gerais: entrada.gerais,
@@ -248,7 +267,7 @@ export async function pdfsCertificados(entrada, imagens, soItem = '') {
     // O texto do certificado sai sempre em negrito (pedido do usuário), qualquer que seja o modelo.
     const modelo = { ...m.modelo, campos: (m.modelo.campos || []).map((cp) => (/\{\{Texto\}\}/.test(cp.texto) ? { ...cp, negrito: true } : cp)) };
     const def = definicaoCertificado(modelo, { valores: x.valores, fundo: m.fundo, assinatura, titulo: 'Certificado ' + x.tipo + ' - OS ' + x.numero });
-    arquivos.push(arquivoDe(await pm.createPdf(def).getBuffer(), x.arquivo));
+    arquivos.push(arquivoDe(await pm.createPdf(definicaoParaPdf(def)).getBuffer(), x.arquivo));
   }
   return arquivos;
 }

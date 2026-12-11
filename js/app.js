@@ -8,7 +8,7 @@ import {
   esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar,
   escurecerBarraStatus, definirBarraSemInternet, mostrarCarregando, esconderCarregando,
 } from './ui.js';
-import { mascaraReais } from './regras.js';
+import { mascaraReais, soDigitos, posicaoCursor } from './regras.js';
 import { ligarTeclado } from './teclado.js';
 import { ligarTecladoValor } from './teclado-valor.js';
 import { telaEntrar } from './telas/entrar.js';
@@ -532,8 +532,12 @@ ligarTecladoValor(); // campos em reais usam o teclado de valores do app
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (!t.matches || !t.matches('.campo-reais input')) return;
-  t.value = mascaraReais(t.value);
-  t.setSelectionRange(t.value.length, t.value.length);
+  const novo = mascaraReais(t.value);
+  if (novo === t.value) return; // já formatado (o teclado do app já pôs o cursor no lugar)
+  const depois = soDigitos(t.value.slice(t.selectionEnd ?? t.value.length)).length;
+  t.value = novo;
+  const pos = posicaoCursor(novo, depois);
+  t.setSelectionRange(pos, pos);
 }, true);
 
 // Textos grandes crescem com o conteúdo (o usuário não redimensiona).

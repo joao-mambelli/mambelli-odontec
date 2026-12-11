@@ -1,0 +1,28 @@
+/** Entrada e textos dos PDFs gerados no aparelho (js/gerar-pdf.js). */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { entradaVia, textoParaPdf, definicaoParaPdf } from '../js/gerar-pdf.js';
+import { pagamentoOS, tiposDaOS } from '../js/regras.js';
+
+const osCompleta = (campos) => ({
+  os: { ID: 'O1', Numero: '7', ClienteID: '', ClienteNome: 'CLÍNICA', DataExpedicao: '11/12/2026', Tipos: 'Manutenção preventiva', Total: 250, Paga: 'FALSE', ...campos },
+  itens: [],
+  gerais: [],
+});
+
+test('via da OS: a entrada leva o que a etiqueta do pagamento e os tipos precisam', () => {
+  assert.equal(pagamentoOS(entradaVia(osCompleta()).os), 'pendente');
+  assert.equal(pagamentoOS(entradaVia(osCompleta({ Paga: 'TRUE' })).os), 'paga');
+  assert.equal(pagamentoOS(entradaVia(osCompleta({ Total: 0 })).os), 'semcobranca');
+  assert.equal(pagamentoOS(entradaVia(osCompleta({ Tipos: 'Cortesia' })).os), 'semcobranca');
+  assert.deepEqual(tiposDaOS(entradaVia(osCompleta()).os), ['Manutenção preventiva']);
+});
+
+test('PDF: letras fora da fonte viram as equivalentes ("N⁰" → "Nº")', () => {
+  assert.equal(textoParaPdf('N⁰ 12 · 1ᵒ · 2ᵃ · Nº'), 'Nº 12 · 1º · 2ª · Nº');
+  const img = 'data:image/png;base64,⁰';
+  const def = definicaoParaPdf({ content: [{ text: ['N⁰ ', { text: 'x⁰' }] }, { image: img }], f: () => 1 });
+  assert.deepEqual(def.content[0].text, ['Nº ', { text: 'xº' }]);
+  assert.equal(def.content[1].image, img);
+  assert.equal(typeof def.f, 'function');
+});

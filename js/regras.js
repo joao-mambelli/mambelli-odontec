@@ -14,6 +14,31 @@ export function soDigitos(s) {
   return String(s || '').replace(/\D/g, '');
 }
 
+/**
+ * Tecla do teclado de números do app com o cursor (ou uma seleção) em qualquer lugar do campo.
+ * texto: valor do campo; ini/fim: seleção; tecla: '0'–'9', '00' ou 'apagar'.
+ * Devolve os dígitos novos (sem máscara) e quantos dígitos ficam depois do cursor.
+ * Com seleção, a tecla troca os dígitos selecionados e "apagar" apaga só eles.
+ */
+export function teclarDigitos(texto, ini, fim, tecla) {
+  const t = String(texto || '');
+  let antes = soDigitos(t.slice(0, ini));
+  const depois = soDigitos(t.slice(fim));
+  if (tecla === 'apagar') { if (ini === fim) antes = antes.slice(0, -1); } else antes += tecla;
+  return { digitos: antes + depois, depois: depois.length };
+}
+
+/** Posição do cursor no texto com máscara que deixa `depois` dígitos à direita (logo após o dígito anterior). */
+export function posicaoCursor(texto, depois) {
+  const t = String(texto || '');
+  const antes = soDigitos(t).length - depois;
+  if (depois <= 0) return t.length;
+  if (antes <= 0) return Math.max(0, t.search(/\d/));
+  let n = 0;
+  for (let i = 0; i < t.length; i += 1) if (/\d/.test(t[i]) && (n += 1) === antes) return i + 1;
+  return t.length;
+}
+
 export function listaSeparada(texto) {
   return String(texto || '').split(';').map((s) => s.trim()).filter(Boolean);
 }

@@ -125,14 +125,14 @@ const CAMPOS_PERFIL = [
   ['email', 'E-mail', 'email', 'email', false, ''],
   ['cep', 'CEP', 'text', 'none', false, '00000-000'],
   ['rua', 'Logradouro', 'text', '', false, 'Ex.: RUA DAS FLORES'],
-  ['numero', 'Nº', 'text', '', false, 'Ex.: 123'],
+  ['numero', 'Nº', 'text', 'none', false, 'Ex.: 123'],
   ['bairro', 'Bairro', 'text', '', false, 'Ex.: CENTRO'],
   ['complemento', 'Complemento', 'text', '', false, 'Ex.: SALA 4'],
   ['cidade', 'Cidade', 'text', '', false, 'Ex.: CAMPINAS'],
   ['uf', 'UF', 'text', '', false, 'Ex.: SP'],
 ];
 /** Campos que usam o teclado numérico do app (teclado-valor.js). */
-const TECLADO_PERFIL = { cnpj: 'cnpj', telefone: 'telefone', whatsapp: 'telefone', cep: 'cep' };
+const TECLADO_PERFIL = { cnpj: 'cnpj', telefone: 'telefone', whatsapp: 'telefone', cep: 'cep', numero: 'numero' };
 const MASCARAS = {
   cnpj: mascaraCnpj, telefone: mascaraTelefone, whatsapp: mascaraTelefone, cep: mascaraCep,
   uf: (v) => maiusculas(v).replace(/[^A-Z]/g, '').slice(0, 2),
