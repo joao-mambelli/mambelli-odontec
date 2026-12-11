@@ -54,19 +54,23 @@ export function linhaTensaoFabricacao(e) {
   return [e.Tensao, fab ? 'fabricado em ' + fab : ''].filter(Boolean).join(' · ');
 }
 
-/** Escolha de validade (6/12/24 meses, Sem validade para tipos sem certificado e Customizado de 1 a 60). */
-export function escolhaValidade(estado, comCertificado) {
+/**
+ * Escolha de validade (6/12/24 meses, Sem validade para tipos sem certificado e Customizado de 1 a 60).
+ * Com bloqueado, os botões aparecem desativados (a escolha não pode mudar).
+ */
+export function escolhaValidade(estado, comCertificado, bloqueado = false) {
   const opcoes = comCertificado ? [6, 12, 24] : [0, 6, 12, 24];
   const custom = estado.custom || !opcoes.includes(estado.meses);
+  const des = bloqueado ? ' disabled' : '';
   const botoes = opcoes.map((n) => chip(n === 0 ? 'Sem validade' : n + ' meses', !custom && estado.meses === n,
-    `data-meses="${n}"`, 'chip-bloco')).join('');
+    `data-meses="${n}"${des}`, 'chip-bloco')).join('');
   // Com 4 opções, ficam na mesma linha como na garantia ("Sem validade" quebra em duas linhas se faltar espaço).
   return `<div class="linha-chips${opcoes.length === 4 ? ' linha-chips-garantia' : ''}">${botoes}</div>
-    ${chip('Customizado', custom, 'data-custom', 'chip-bloco')}
+    ${chip('Customizado', custom, 'data-custom' + des, 'chip-bloco')}
     ${custom ? `<div class="contador">
-      <button type="button" data-menos aria-label="Menos um mês">−</button>
+      <button type="button" data-menos aria-label="Menos um mês"${des}>−</button>
       <span>${estado.meses} ${estado.meses === 1 ? 'mês' : 'meses'}</span>
-      <button type="button" data-mais aria-label="Mais um mês">+</button>
+      <button type="button" data-mais aria-label="Mais um mês"${des}>+</button>
     </div>` : ''}`;
 }
 

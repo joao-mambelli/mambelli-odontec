@@ -86,8 +86,8 @@ function lerProcedimento(p, catalogo, data, doItem) {
  *                    procedimentos: [...] }],
  *          gerais: [{ ProcedimentoID, Nome, Descricao, Quantidade, Unidade, ValorUnitario, GarantiaMeses }] }
  * Procedimento de equipamento: também ValidadeMeses. O equipamento da OS só resume os procedimentos:
- * renova a validade (e gera certificado, se o tipo gerar) quando algum procedimento tem validade, com a
- * maior delas; a garantia do equipamento é a maior dos procedimentos (para consulta na planilha).
+ * renova a validade (e gera certificado, se o tipo gerar) quando um procedimento tem validade (o app só
+ * deixa um procedimento por equipamento ter validade; vale a do primeiro que tiver); a garantia do equipamento é a maior dos procedimentos (para consulta na planilha).
  */
 function validarOS(dados, numeroOS) {
   if (!dados) throw new Error('Dados da OS não enviados.');
@@ -111,7 +111,8 @@ function validarOS(dados, numeroOS) {
     const data = lerData(it.Data);
     const procs = (it.procedimentos || []).map(function (p) { return lerProcedimento(p, catalogo, data, true); });
     const maior = function (campo) { return procs.reduce(function (m, p) { return Math.max(m, Number(p[campo]) || 0); }, 0); };
-    const meses = maior('ValidadeMeses');
+    const comValidade = procs.filter(function (p) { return (Number(p.ValidadeMeses) || 0) > 0; })[0];
+    const meses = comValidade ? Number(comValidade.ValidadeMeses) : 0;
     const renova = meses > 0;
     const comCert = renova && geraCertificado(e.Tipo);
     const garantia = maior('GarantiaMeses');

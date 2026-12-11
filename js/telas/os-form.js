@@ -10,7 +10,8 @@
  *   #/os/form/proc/geral | item  → escolher um procedimento
  *
  * Garantia e validade são de cada procedimento (padrão do cadastro, editável aqui). O equipamento renova a
- * validade (e gera certificado, se o tipo gerar) quando algum procedimento dele tem validade.
+ * validade (e gera certificado, se o tipo gerar) quando um procedimento dele tem validade. Só um procedimento
+ * por equipamento pode ter validade: com um na lista, a validade dos outros fica travada em Sem validade.
  */
 import * as dados from '../dados.js';
 import { tentar, ir, voltar } from '../app.js';
@@ -19,7 +20,7 @@ import {
   dataIso, hojeMeioDia, lerDataIso, lerData, validadeMesAno, listaSeparada, valorDigitadoValido, numeroValor,
   formatarReais, nomeEquipamento, textoIdentificacao, textoSugerido, textoComOS, semValor,
   valorItem, totaisOS, trocarCampos, ETIQUETAS_TEXTO, textoUnidade, valorProcedimento, temCustomizado, fimGarantia, formatarData,
-  lerGarantia, maiusculas, voltarCampos,
+  lerGarantia, maiusculas, voltarCampos, textoMeses,
 } from '../regras.js';
 import {
   escolhaValidade, ligarValidade, escolhaGarantia, ligarGarantia, estadoGarantia, redesenharMantendo,
@@ -34,8 +35,10 @@ const lerDigitado = (t) => (String(t || '').trim() === '' ? '' : numeroValor(t))
 /** Número → texto do campo ("150,00"). */
 const paraCampo = (n) => (n === '' || n === null || n === undefined ? '' : Number(n).toFixed(2).replace('.', ','));
 const isoDe = (ddmmaaaa) => { const d = lerData(ddmmaaaa); return d ? dataIso(d) : ''; };
-/** Maior validade entre os procedimentos do equipamento (0 = não renova a validade). */
-const validadeDoItem = (it) => it.procedimentos.reduce((m, p) => Math.max(m, Number(p.ValidadeMeses) || 0), 0);
+/** Procedimento que dá a validade ao equipamento: só um por equipamento pode ter validade (undefined se nenhum tem). */
+const procComValidade = (procs, ignorar = -1) => procs.find((p, i) => i !== ignorar && (Number(p.ValidadeMeses) || 0) > 0);
+/** Validade do equipamento: a do procedimento que tem validade (0 = não renova a validade). */
+const validadeDoItem = (it) => { const p = procComValidade(it.procedimentos); return p ? Number(p.ValidadeMeses) : 0; };
 
 function semDados(raiz, titulo) {
   raiz.innerHTML = `<div class="tela">${cabecalho(titulo)}<main class="conteudo"><p class="vazio">Esta OS não está mais aberta para edição. Volte para a lista de Ordens de Serviço.</p></main></div>`;
@@ -546,6 +549,9 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
   const atual = idx >= 0 ? lista[idx] : null;
   if (idx >= 0 && !atual) return semDados(raiz, 'Editar procedimento da OS');
   const editandoProc = !!atual;
+  // Só um procedimento do equipamento pode ter validade: se outro da lista já tem, a escolha fica travada.
+  const outroComValidade = doItem ? procComValidade(lista, idx) : null;
+  const validadeTravada = !!outroComValidade;
   // Garantia e validade contam da data do serviço: a do equipamento ou, nos gerais, a expedição.
   const dataBase = lerDataIso(doItem ? r.itemEditando.item.Data : r.DataExpedicao);
   const estado = {
@@ -563,7 +569,8 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       descricao: p.DescricaoPadrao || '',
       qtd: 1,
       ...estadoGarantia(p.GarantiaPadraoMeses, 0),
-      ...comValidade(doItem ? Number(p.ValidadePadraoMeses) || 0 : 0),
+      // Validade travada: a padrão do cadastro não entra (fica Sem validade).
+      ...comValidade(doItem && !validadeTravada ? Number(p.ValidadePadraoMeses) || 0 : 0),
     });
   }
   if (atual) {
@@ -653,8 +660,9 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
         </fieldset>
         ${doItem ? `<fieldset class="grupo-fs">
           <legend class="rot">Validade</legend>
-          ${escolhaValidade(estado, false)}
-          <span class="dica-forte">${dicaValidade()}</span>
+          ${escolhaValidade(estado, false, validadeTravada)}
+          ${validadeTravada ? `<p class="aviso aviso-alerta">Já existe um procedimento com validade de ${esc(textoMeses(Number(outroComValidade.ValidadeMeses)))} na lista de procedimentos desse equipamento na OS.</p>`
+            : `<span class="dica-forte">${dicaValidade()}</span>`}
         </fieldset>` : ''}
         ${editandoProc ? `<button type="button" class="btn btn-perigo-contorno" data-remover-proc>${icone.lixeira(18)}Remover da OS</button>` : ''}
       </main>
@@ -717,7 +725,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       ajustarConta();
     });
     ligarGarantia(raiz, estado, redesenhar);
-    if (doItem) ligarValidade(raiz, estado, redesenhar);
+    if (doItem && !validadeTravada) ligarValidade(raiz, estado, redesenhar);
     raiz.querySelector('[data-adicionar]').addEventListener('click', adicionar);
     const rem = raiz.querySelector('[data-remover-proc]');
     if (rem) rem.addEventListener('click', () => {
