@@ -320,14 +320,14 @@ let desenhando = 0;
 
 /**
  * Desenha a tela do endereço atual. Antes, lê os dados que ela mostra (dados.carregarRota); se a leitura
- * demorar, o "Carregando" cobre a tela.
+ * demorar, o "Carregando" cobre a tela. cobrir: false quando quem chama já cuida do "Carregando" (puxar).
  */
-export async function desenhar({ animacao = null, restaurar = false, deslocamento = 0, memoria = null } = {}) {
+export async function desenhar({ animacao = null, restaurar = false, deslocamento = 0, memoria = null, cobrir = true } = {}) {
   if (!pronto) return;
   const { caminho, busca } = rotaAtual();
   const minha = ++desenhando;
   let cobriu = false;
-  const demora = setTimeout(() => { cobriu = true; mostrarCarregando(); }, 250);
+  const demora = cobrir ? setTimeout(() => { cobriu = true; mostrarCarregando(); }, 250) : null;
   let falha = null;
   try {
     await dados.carregarRota(caminho, busca);
@@ -442,12 +442,18 @@ const MINIMO_CARREGANDO = 500;
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 /**
- * Puxar para recarregar: as listas leem de novo e a tela atual também. O "Carregando" do gesto fica pelo
- * menos meio segundo, mesmo quando a leitura vem do aparelho na hora.
+ * Puxar para recarregar: as listas leem de novo e a tela atual também. Ao soltar o dedo, o desenho do gesto
+ * some e o "Carregando" assume no mesmo lugar; ele fica pelo menos meio segundo, mesmo quando a leitura
+ * vem do aparelho na hora (antes só aparecia se a leitura passasse de 250 ms, e sumia na hora).
  */
 async function carregarDados() {
   dados.marcarParaReler();
-  await Promise.all([desenhar({ restaurar: true }), esperar(MINIMO_CARREGANDO)]);
+  mostrarCarregando();
+  try {
+    await Promise.all([desenhar({ restaurar: true, cobrir: false }), esperar(MINIMO_CARREGANDO)]);
+  } finally {
+    esconderCarregando();
+  }
   return true;
 }
 
