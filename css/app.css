@@ -117,7 +117,10 @@ button:disabled { cursor: default; opacity: 0.5; }
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom);
   /* O fundo sobe --barra-extra por cima da tela (botões no mesmo lugar) e começa com o degradê. */
   margin-top: calc(-1 * var(--barra-extra)); padding-top: var(--barra-extra);
-  background: linear-gradient(var(--barra-fundo-0), var(--barra-fundo) var(--degrade));
+  /* Segunda camada: abaixo de --barra-extra não há lista por trás (só a cor do cabeçalho, da .tela); ali o
+     degradê fica sobre a cor do fundo, senão aparece uma linha onde a lista termina. */
+  background: linear-gradient(var(--barra-fundo-0), var(--barra-fundo) var(--degrade)),
+    linear-gradient(transparent var(--barra-extra), var(--fundo) var(--barra-extra));
 }
 /* Rótulos da barra ficam em px: com fonte grande, "Estatísticas" não cabe na coluna. */
 .aba { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--mudo); font-size: 11.5px; font-weight: 500; min-height: 72px; text-align: center; line-height: 1.15; padding: 0 2px; }
@@ -806,8 +809,11 @@ body { overflow-wrap: break-word; hyphens: auto; }
 /* Com a barra de baixo logo depois: o fim do conteúdo para acima do fundo da barra. */
 .tela > .lista:has(+ .barra), .area-lista:has(+ .barra) > .lista { padding-bottom: calc(12px + var(--barra-extra)); }
 .tela > .conteudo:has(+ .barra) { padding-bottom: calc(16px + var(--barra-extra)); }
-/* Sem a barra logo depois: faixa fixa embaixo. */
+/* Sem a barra logo depois: faixa fixa embaixo. O sticky para no espaçamento de baixo da área que rola;
+   o bottom negativo (igual a esse espaçamento) leva a faixa até a borda. */
+.tela > .lista { --pad-baixo: 12px; }
+.tela > .conteudo { --pad-baixo: 16px; }
 .tela > .lista:not(:has(+ .barra))::after, .tela > .conteudo:not(:has(+ .barra))::after {
-  content: ''; position: sticky; bottom: 0; flex: none; height: var(--degrade); margin-top: auto;
+  content: ''; position: sticky; bottom: calc(-1 * var(--pad-baixo, 16px)); flex: none; height: var(--degrade); margin-top: auto;
   background: linear-gradient(var(--fundo-0), var(--fundo)); pointer-events: none;
 }
