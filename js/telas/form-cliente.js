@@ -87,7 +87,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
         </fieldset>
         <div class="grupo">
           <label for="obs" class="rot">Observações <span class="opc">(opcional)</span></label>
-          <textarea id="obs" class="campo-texto" rows="3" placeholder="Ex.: falar com a recepção; atende só de manhã" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
+          <textarea id="obs" class="campo-texto campo-linha" rows="1" placeholder="Ex.: falar com a recepção; atende só de manhã" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir cliente</button>` : ''}
       </main>

@@ -342,6 +342,8 @@ select.campo { padding: 0 10px; }
 .campo-auto { width: auto; flex-shrink: 0; }
 input[type="date"].campo { -webkit-appearance: none; appearance: none; display: flex; align-items: center; }
 .campo-texto { width: 100%; border: 1px solid var(--borda); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 0.9375rem; line-height: 1.4; background: #FFFFFF; color: var(--texto); resize: none; overflow: hidden; }
+/* Texto digitado com Enter: mostra as quebras de linha e quebra palavras longas. */
+.quebra-linhas { white-space: pre-line; overflow-wrap: anywhere; }
 /* Texto que começa com a altura de um campo de uma linha e cresce a cada Enter (altura em ajustarAltura, js/app.js). */
 .campo-texto.campo-linha { min-height: 46px; padding: 11.5px 12px; }
 /* Campos em caixa alta (o valor também vira maiúscula ao digitar e ao salvar); o exemplo continua normal. */

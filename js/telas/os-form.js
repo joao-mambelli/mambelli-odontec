@@ -26,7 +26,7 @@ import {
 import {
   escolhaValidade, ligarValidade, escolhaGarantia, ligarGarantia, estadoGarantia, redesenharMantendo,
 } from './comum.js';
-import { linhaProc as linhaProcOS, linhaTotal, cartaoSomaEquip, confirmarExcluirOS } from './os-detalhe.js';
+import { linhaProc as linhaProcOS, linhaTotal, cartaoSomaEquip, confirmarExcluirOS, rotulado } from './os-detalhe.js';
 
 let rascunho = null;
 
@@ -189,8 +189,8 @@ export function telaFormOS({ raiz }) {
       ${ident ? `<span class="ident-equip">${esc(ident)}</span>` : ''}
       ${d ? `<span class="sub-peq">Executado em ${esc(formatarData(d))}</span>` : ''}
       ${validade ? `<span class="sub-peq ${meses ? 'texto-ok' : ''}">${esc(validade)}</span>` : ''}
-      ${String(it.DefeitoRelatado || '').trim() ? `<span class="sub-peq">Defeito relatado: ${esc(it.DefeitoRelatado.trim())}</span>` : ''}
-      ${String(it.Observacao || '').trim() ? `<span class="sub-peq">Observação: ${esc(it.Observacao.trim())}</span>` : ''}
+      ${String(it.DefeitoRelatado || '').trim() ? `<span class="sub-peq quebra-linhas">${esc(rotulado('Defeito(s) relatado(s)', it.DefeitoRelatado.trim()))}</span>` : ''}
+      ${String(it.Observacao || '').trim() ? `<span class="sub-peq quebra-linhas">${esc(rotulado('Observações', it.Observacao.trim()))}</span>` : ''}
       <span class="tit-procs">Procedimentos</span>
       <span class="lista-procs">
         ${it.procedimentos.map((p) => linhaProcOS(p, it.customOn, '', '', d)).join('') || '<span class="dica">Nenhum procedimento.</span>'}
@@ -258,7 +258,7 @@ export function telaFormOS({ raiz }) {
         </div>
         <div class="grupo">
           <label for="obs-os" class="rot">Observações <span class="opc">(opcional)</span></label>
-          <textarea id="obs-os" class="campo-texto" rows="3">${esc(r.Observacoes)}</textarea>
+          <textarea id="obs-os" class="campo-texto campo-linha" rows="1">${esc(r.Observacoes)}</textarea>
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir-os>${icone.lixeira(18)}Excluir OS</button>` : ''}
       </main>
@@ -415,8 +415,8 @@ export function telaItemOS({ raiz }) {
           <input id="data-item" class="campo" type="date" value="${esc(it.Data)}">
         </div>
         <div class="grupo">
-          <label for="defeito" class="rot">Defeito relatado <span class="opc">(opcional)</span></label>
-          <textarea id="defeito" class="campo-texto" rows="2" placeholder="Ex.: não está esquentando">${esc(it.DefeitoRelatado)}</textarea>
+          <label for="defeito" class="rot">Defeito(s) relatado(s) <span class="opc">(opcional)</span></label>
+          <textarea id="defeito" class="campo-texto campo-linha" rows="1" placeholder="Ex.: não está esquentando">${esc(it.DefeitoRelatado)}</textarea>
         </div>
         <section aria-labelledby="tit-procs" class="secao-lista">
           <h2 id="tit-procs" class="secao-titulo">Procedimentos <span class="mudo">(${it.procedimentos.length}) · opcional</span></h2>
@@ -434,8 +434,8 @@ export function telaItemOS({ raiz }) {
           <a href="#/os/form/proc/item" class="btn-adicionar-grande">${icone.mais(20)}Adicionar procedimento</a>
         </section>
         <div class="grupo">
-          <label for="obs-item" class="rot">Observação <span class="opc">(opcional)</span></label>
-          <textarea id="obs-item" class="campo-texto" rows="2" placeholder="Ex.: borracha da porta ressecada">${esc(it.Observacao)}</textarea>
+          <label for="obs-item" class="rot">Observações <span class="opc">(opcional)</span></label>
+          <textarea id="obs-item" class="campo-texto campo-linha" rows="1" placeholder="Ex.: borracha da porta ressecada">${esc(it.Observacao)}</textarea>
         </div>
         ${comCert ? `<section aria-labelledby="tit-cert" class="secao-lista">
           <h2 id="tit-cert" class="secao-titulo">Configurações do certificado</h2>

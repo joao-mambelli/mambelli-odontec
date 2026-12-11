@@ -136,8 +136,8 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
           </div>
         </fieldset>
         <div class="grupo">
-          <label for="obs" class="rot">Observação <span class="opc">(opcional)</span></label>
-          <textarea id="obs" class="campo-texto" rows="3" placeholder="Ex.: fica na sala de esterilização" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
+          <label for="obs" class="rot">Observações <span class="opc">(opcional)</span></label>
+          <textarea id="obs" class="campo-texto campo-linha" rows="1" placeholder="Ex.: fica na sala de esterilização" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir equipamento</button>` : ''}
       </main>

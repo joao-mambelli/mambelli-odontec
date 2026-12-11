@@ -40,7 +40,7 @@ export function textoGarantiaValidade(p, dataBase = null) {
 }
 
 /** "Rótulo: texto" numa linha; com mais de uma linha, o texto começa na linha de baixo (igual ao PDF). */
-const rotulado = (rotulo, texto) => rotulo + (String(texto).includes('\n') ? ':\n' : ': ') + texto;
+export const rotulado = (rotulo, texto) => rotulo + (String(texto).includes('\n') ? ':\n' : ': ') + texto;
 
 /** Procedimento: nome, quantidade × valor unitário, descrição, garantia e validade; valor à direita (riscado se o equipamento tem valor customizado). */
 export function linhaProc(p, riscado = false, depois = '', href = '', dataBase = null) {
@@ -145,8 +145,8 @@ export function telaOS({ id, raiz }) {
               ${ident ? `<span class="ident-equip">${esc(ident)}</span>` : ''}
               ${data ? `<span class="sub-peq">Executado em ${esc(data)}</span>` : ''}
               ${validade ? `<span class="sub-peq ${ate ? 'texto-ok' : ''}">${esc(validade)}</span>` : ''}
-              ${item.DefeitoRelatado ? `<span class="sub-peq">Defeito relatado: ${esc(item.DefeitoRelatado)}</span>` : ''}
-              ${item.Observacao ? `<span class="sub-peq">Observação: ${esc(item.Observacao)}</span>` : ''}
+              ${item.DefeitoRelatado ? `<span class="sub-peq quebra-linhas">${esc(rotulado('Defeito(s) relatado(s)', item.DefeitoRelatado))}</span>` : ''}
+              ${item.Observacao ? `<span class="sub-peq quebra-linhas">${esc(rotulado('Observações', item.Observacao))}</span>` : ''}
               <h3 class="tit-procs">Procedimentos</h3>
               <div class="lista-procs">
                 ${procs.map((p) => linhaProc(p, custom)).join('') || '<p class="dica">Nenhum procedimento.</p>'}
@@ -171,7 +171,7 @@ export function telaOS({ id, raiz }) {
         </section>` : ''}
         ${os.QuemAcompanhou || os.Observacoes ? `<section aria-label="Outros dados" class="cartao tabela">
           ${os.QuemAcompanhou ? `<div class="tab-linha"><span>Quem acompanhou</span><span>${esc(os.QuemAcompanhou)}</span></div>` : ''}
-          ${os.Observacoes ? `<div class="tab-bloco"><span>Observações</span><span>${esc(os.Observacoes)}</span></div>` : ''}
+          ${os.Observacoes ? `<div class="tab-bloco"><span>Observações</span><span class="quebra-linhas">${esc(os.Observacoes)}</span></div>` : ''}
         </section>` : ''}
         ${secaoArquivos(c)}
       </main>

@@ -80,7 +80,7 @@ export function telaCliente({ id, raiz }) {
       ${excluido ? '' : `<a href="#/os/nova?cliente=${esc(id)}" class="btn btn-primario btn-icone">${icone.mais(20)}<span>Nova OS</span></a>`}
       ${aviso(avisoTexto)}
       ${blocoContato(c)}
-      ${c.Observacoes ? `<div class="cartao bloco-texto"><span class="rot-peq">Observações</span><span>${esc(c.Observacoes)}</span></div>` : ''}
+      ${c.Observacoes ? `<div class="cartao bloco-texto"><span class="rot-peq">Observações</span><span class="quebra-linhas">${esc(c.Observacoes)}</span></div>` : ''}
       <div class="numeros">
         <div class="cartao numero"><span class="n">${equips.length}</span><span class="r">Equipamentos</span></div>
         <div class="cartao numero"><span class="n">${ordens.length}</span><span class="r">Ordens de serviço</span></div>

@@ -57,6 +57,8 @@ const marcador = (id) => ({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 0, y2: 0,
 
 /** "Rótulo: texto" numa linha; com mais de uma linha, o texto começa na linha de baixo. */
 const rotulado = (rotulo, texto) => rotulo + (String(texto).includes('\n') ? ':\n' : ': ') + texto;
+/** Igual a rotulado, com o rótulo em seminegrito. */
+const rotuloForte = (rotulo, texto) => [{ text: rotulo + (String(texto).includes('\n') ? ':\n' : ': '), font: SEMI }, texto];
 const pequeno = (texto, extra = {}) => ({ text: texto, fontSize: px(12), color: COR.cinza, ...extra });
 
 /** Cartão: cabeçalho cinza e linhas separadas por traço fino. Bordas e cantos vêm depois (desenharCartao). */
@@ -104,8 +106,8 @@ function cartaoEquipamento(indice, { item, procs, equipamento }, geraCertificado
     linhas.push([{ text: 'Valor do equipamento', font: SEMI }, { text: reais(valorItem(item, procs)), font: SEMI, alignment: 'right', noWrap: true }]);
   }
   const extras = [];
-  if (item.DefeitoRelatado) extras.push({ text: [{ text: 'Defeito relatado: ', font: SEMI }, item.DefeitoRelatado] });
-  if (item.Observacao) extras.push({ text: [{ text: 'Observação: ', font: SEMI }, item.Observacao] });
+  if (item.DefeitoRelatado) extras.push({ text: rotuloForte('Defeito(s) relatado(s)', item.DefeitoRelatado) });
+  if (item.Observacao) extras.push({ text: rotuloForte('Observações', item.Observacao) });
   if (extras.length) linhas.push([{ stack: extras, fontSize: px(13), colSpan: 2 }, {}]);
   return cartao(indice, cabecalho, linhas);
 }

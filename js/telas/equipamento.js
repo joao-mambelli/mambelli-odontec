@@ -63,7 +63,7 @@ export function telaEquipamento({ id, raiz }) {
           <div class="tab-linha"><span>${textoIdentificacao(e.NumeroSerie).startsWith('patrimônio') ? 'Patrimônio' : 'Nº de série'}</span><span>${esc(textoIdentificacao(e.NumeroSerie).replace(/^(n\/s|patrimônio) /, '') || '—')}</span></div>
           <div class="tab-linha"><span>Tensão</span><span>${esc(e.Tensao || '—')}</span></div>
           <div class="tab-linha"><span>Fabricação</span><span>${esc(textoFabricacao(e) || '—')}</span></div>
-          ${e.Observacoes ? `<div class="tab-bloco"><span>Observação</span><span>${esc(e.Observacoes)}</span></div>` : ''}
+          ${e.Observacoes ? `<div class="tab-bloco"><span>Observações</span><span class="quebra-linhas">${esc(e.Observacoes)}</span></div>` : ''}
         </section>
         <section aria-label="Histórico de manutenções" class="secao-lista">
           <div class="secao-cab">
