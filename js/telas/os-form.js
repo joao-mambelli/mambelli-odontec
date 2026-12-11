@@ -134,11 +134,14 @@ function iniciarEdicao(osId) {
   rascunho.inicial = foto(rascunho);
 }
 
-/** Chamado pelo cadastro de equipamento aberto a partir da OS: o equipamento entra na OS e a tela dele abre. */
+/**
+ * Chamado pelo cadastro de equipamento aberto a partir da OS: volta para o formulário da OS e reabre a
+ * folha "Adicionar equipamento" com o equipamento novo já escolhido (ele só entra na OS pelo botão da folha).
+ */
 export function adicionarEquipamentoNaOS(equipamentoId) {
   if (!rascunho) { ir('equipamento/' + equipamentoId, { substituir: true }); return; }
-  rascunho.itemEditando = { idx: -1, item: novoItem(equipamentoId) };
-  ir('os/form/equip', { substituir: true });
+  rascunho.equipEscolhido = equipamentoId;
+  ir('os/form', { substituir: true, animacao: 'volta' });
 }
 
 function itemParaConta(it) {
@@ -286,7 +289,7 @@ export function telaFormOS({ raiz }) {
       r.itemEditando = { idx: i, item: JSON.parse(JSON.stringify(r.itens[i])) };
       ir('os/form/equip');
     }));
-    raiz.querySelector('[data-add-equip]').addEventListener('click', escolherEquipamento);
+    raiz.querySelector('[data-add-equip]').addEventListener('click', () => escolherEquipamento());
     raiz.querySelector('#desconto').addEventListener('input', (ev) => {
       r.descontoTxt = ev.target.value;
       if (valorDigitadoValido(r.descontoTxt)) raiz.querySelector('[data-totais]').innerHTML = htmlTotais(totaisDoRascunho());
@@ -308,27 +311,37 @@ export function telaFormOS({ raiz }) {
       <div class="tab-linha tab-total"><span>Total da OS</span><span>${reais(tot.total)}</span></div>`;
   }
 
-  function escolherEquipamento() {
+  /** Folha "Adicionar equipamento": escolha numa lista suspensa; escolhido = equipamento já selecionado. */
+  function escolherEquipamento(escolhido = '') {
     const c = dados.cliente(r.ClienteID);
     const naOS = new Set(r.itens.map((i) => i.EquipamentoID));
     const equips = dados.ordenarPorStatus(dados.equipamentosDoCliente(r.ClienteID));
+    if (naOS.has(escolhido) || !equips.some(({ e }) => e.ID === escolhido)) escolhido = '';
+    const rotuloEquip = (e) => {
+      const ident = textoIdentificacao(e.NumeroSerie);
+      return nomeEquipamento(e) + (ident ? ' · ' + ident : '') + (naOS.has(e.ID) ? ' (já está na OS)' : '');
+    };
     const f = abrirFolha(`<h2 id="tit-add-equip" class="folha-titulo">Adicionar equipamento</h2>
-      <p class="folha-texto">Equipamentos de ${esc(c ? c.Nome : '')}</p>
-      <div class="lista-folha">
-        ${equips.length ? equips.map(({ e }) => naOS.has(e.ID)
-          ? `<div class="opcao-folha desativada"><span>${esc(nomeEquipamento(e))}<span class="d">${esc(textoIdentificacao(e.NumeroSerie))}</span></span><span class="d">Já está na OS</span></div>`
-          : `<button type="button" class="opcao-folha" data-equip="${esc(e.ID)}"><span>${esc(nomeEquipamento(e))}<span class="d">${esc(textoIdentificacao(e.NumeroSerie))}</span></span>${icone.mais(18)}</button>`).join('')
-          : '<p class="vazio vazio-peq">Este cliente ainda não tem equipamentos.</p>'}
-      </div>
+      ${equips.length
+        ? `<div class="grupo"><label for="equip-os" class="rot">Equipamentos de ${esc(c ? c.Nome : '')}</label>
+            <select id="equip-os" class="campo">
+              <option value=""${escolhido ? '' : ' selected'} disabled>Escolha o equipamento</option>
+              ${equips.map(({ e }) => `<option value="${esc(e.ID)}"${naOS.has(e.ID) ? ' disabled' : ''}${e.ID === escolhido ? ' selected' : ''}>${esc(rotuloEquip(e))}</option>`).join('')}
+            </select></div>`
+        : `<p class="folha-texto">Equipamentos de ${esc(c ? c.Nome : '')}</p><p class="vazio vazio-peq">Este cliente ainda não tem equipamentos.</p>`}
       <a href="#/cliente/${esc(r.ClienteID)}/novo-equipamento?voltar=os" class="btn btn-secundario" data-cadastrar>${icone.mais(18)}Cadastrar outro equipamento</a>
-      <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-add-equip' });
-    f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
+      <button type="button" class="btn btn-primario" data-adicionar ${escolhido ? '' : 'disabled'}>Adicionar equipamento na OS</button>`, { rotulo: 'tit-add-equip' });
+    const sel = f.el.querySelector('#equip-os');
+    const botao = f.el.querySelector('[data-adicionar]');
+    if (sel) sel.addEventListener('change', () => { botao.disabled = !sel.value; });
     f.el.querySelector('[data-cadastrar]').addEventListener('click', f.fechar);
-    f.el.querySelectorAll('[data-equip]').forEach((b) => b.addEventListener('click', () => {
+    botao.addEventListener('click', () => {
+      if (!sel || !sel.value) return;
+      const id = sel.value;
       f.fechar();
-      r.itemEditando = { idx: -1, item: novoItem(b.dataset.equip) };
+      r.itemEditando = { idx: -1, item: novoItem(id) };
       ir('os/form/equip');
-    }));
+    });
   }
 
   async function enviar() {
@@ -381,6 +394,15 @@ export function telaFormOS({ raiz }) {
 
   const redesenhar = () => redesenharMantendo(raiz, desenhar);
   desenhar();
+  // Volta do cadastro de equipamento: reabre a folha com o equipamento novo escolhido, depois que a
+  // troca de tela (e o hashchange, que fecharia a folha) terminou.
+  if (r.equipEscolhido) {
+    const escolhido = r.equipEscolhido;
+    delete r.equipEscolhido;
+    setTimeout(() => {
+      if (rascunho === r && location.hash === '#/os/form' && raiz.isConnected) escolherEquipamento(escolhido);
+    }, 320);
+  }
   return { pai, alterado: () => foto(r) !== r.inicial };
 }
 

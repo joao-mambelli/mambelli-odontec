@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 101;
+export const VERSAO_APP = 102;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {

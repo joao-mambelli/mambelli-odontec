@@ -12,7 +12,7 @@ import { doc, setDoc } from 'firebase/firestore';
 
 export const UID_TESTE = 'uid-pai-teste';
 const PROJETO = 'demo-mambelli';
-const regras = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').replace('UID_DO_PAI', UID_TESTE);
+const regras = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8').replace('KIowiPV7TXQJMFQuaFtsuI5OjuB2', UID_TESTE);
 
 const env = await initializeTestEnvironment({
   projectId: PROJETO,

@@ -55,8 +55,8 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
         ${campo('nome', 'Nome', 'Nome do cliente', { marcador: 'Ex.: CLÍNICA SORRISO ou DRA. ANA SOUZA' })}
         ${campo('cnpj', 'CNPJ', 'CNPJ', { opcional: true, modoTeclado: 'none', marcador: '00.000.000/0000-00', extra: 'data-teclado="cnpj" autocomplete="off"' })}
         <div class="grade-fones">
-          ${campo('whats', 'WhatsApp', 'WhatsApp', { opcional: true, tipo: 'tel', modoTeclado: 'none', marcador: '(00) 00000-0000', extra: 'data-teclado="telefone" autocomplete="off"' })}
-          ${campo('tel', 'Telefone', 'Telefone', { opcional: true, tipo: 'tel', modoTeclado: 'none', marcador: '(00) 0000-0000', extra: 'data-teclado="telefone" autocomplete="off"' })}
+          ${campo('whats', 'WhatsApp', 'WhatsApp', { opcional: true, modoTeclado: 'none', marcador: '(00) 00000-0000', extra: 'data-teclado="telefone" autocomplete="off"' })}
+          ${campo('tel', 'Telefone', 'Telefone', { opcional: true, modoTeclado: 'none', marcador: '(00) 0000-0000', extra: 'data-teclado="telefone" autocomplete="off"' })}
         </div>
         <h2 class="secao">Endereço <span class="opc">(opcional)</span></h2>
         <div class="grade-2">
@@ -65,7 +65,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
         </div>
         <div class="grade-3-1">
           ${campo('rua', 'Rua', 'Logradouro', { marcador: 'Ex.: RUA DAS FLORES' })}
-          ${campo('num', 'Numero', 'Nº', { modoTeclado: 'none', marcador: 'Ex.: 123', extra: 'data-teclado="numero" autocomplete="off"' })}
+          ${campo('num', 'Numero', 'Nº', { modoTeclado: 'none', marcador: 'Ex.: 123', extra: 'data-teclado="numero" autocomplete="off" maxlength="12"' })}
         </div>
         <div class="grade-2">
           ${campo('bairro', 'Bairro', 'Bairro', { marcador: 'Ex.: CENTRO' })}

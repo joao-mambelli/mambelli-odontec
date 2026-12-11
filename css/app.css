@@ -802,6 +802,7 @@ body { overflow-wrap: break-word; hyphens: auto; }
 .tv-teclas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .tv-tecla { height: 56px; border: 0; border-radius: 12px; background: #FFFFFF; box-shadow: 0 1px 0 rgba(22, 32, 28, 0.12); font: inherit; font-size: 1.5rem; font-weight: 600; color: var(--texto); display: flex; align-items: center; justify-content: center; padding: 0; }
 .tv-tecla.tv-escura { background: #D3D8D5; }
+.tv-tecla.tv-abc { font-size: 1.05rem; letter-spacing: 0.04em; }
 .tv-tecla:active, .tv-limpar:active { background: #C4CBC7; }
 .tv-pronto:active { background: var(--primaria-escura); }
 /* Com o teclado aberto, a tela ganha espaço embaixo para o campo não ficar escondido atrás dele. */

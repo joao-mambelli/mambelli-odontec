@@ -117,12 +117,13 @@ export function telaAjustesProcedimentos({ raiz }) {
 
 // [chave, rótulo, tipo, teclado, obrigatório, exemplo]. O endereço fica separado como no cadastro de cliente.
 const CAMPOS_PERFIL = [
-  ['nome', 'Nome da empresa', 'text', '', true, ''],
-  ['cnpj', 'CNPJ', 'text', 'none', true, ''],
-  ['responsavel', 'Responsável técnico', 'text', '', true, ''],
-  ['telefone', 'Telefone', 'tel', 'none', false, ''],
-  ['whatsapp', 'WhatsApp', 'tel', 'none', false, ''],
-  ['email', 'E-mail', 'email', 'email', false, ''],
+  ['nome', 'Nome da empresa', 'text', '', true, 'Ex.: ODONTO TEC MANUTENÇÕES'],
+  ['cnpj', 'CNPJ', 'text', 'none', true, '00.000.000/0000-00'],
+  ['responsavel', 'Responsável técnico', 'text', '', true, 'Ex.: JOÃO DA SILVA'],
+  // Telefones com type="text": com type="tel" o Android abre o teclado numérico dele junto com o do app.
+  ['telefone', 'Telefone', 'text', 'none', false, '(00) 0000-0000'],
+  ['whatsapp', 'WhatsApp', 'text', 'none', false, '(00) 00000-0000'],
+  ['email', 'E-mail', 'email', 'email', false, 'Ex.: contato@empresa.com.br'],
   ['cep', 'CEP', 'text', 'none', false, '00000-000'],
   ['rua', 'Logradouro', 'text', '', false, 'Ex.: RUA DAS FLORES'],
   ['numero', 'Nº', 'text', 'none', false, 'Ex.: 123'],
@@ -200,7 +201,7 @@ export function telaAjustesPerfil({ raiz }) {
         <h2 class="secao">Endereço <span class="opc">(opcional)</span></h2>
         <div class="grade-2">${campoPerfil('cep')}
           <div class="dica-lado"><span class="dica" id="dica-cep" aria-live="polite">${esc(dicaCep)}</span></div></div>
-        <div class="grade-3-1">${campoPerfil('rua')}${campoPerfil('numero')}</div>
+        <div class="grade-3-1">${campoPerfil('rua')}${campoPerfil('numero', 'maxlength="12"')}</div>
         <div class="grade-2">${campoPerfil('bairro')}${campoPerfil('complemento')}</div>
         <div class="grade-3-1">${campoPerfil('cidade')}${campoPerfil('uf', 'maxlength="2"')}</div>
         ${blocoImagem('logo', 'Logo <span class="opc">(opcional)</span>', 'Aparece nas vias das OS.', !!estado.logo)}

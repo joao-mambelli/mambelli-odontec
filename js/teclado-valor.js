@@ -5,8 +5,11 @@
  *   regras.js);
  * - quantidade (.campo-qtd input): 0–9 e apagar, sem "00"; número inteiro de até 4 dígitos. A primeira tecla
  *   começa um número novo. Vazio ou 0 vira 1 ao sair do campo;
- * - dígitos (input[data-teclado]: CNPJ, telefone, CEP, ano e Nº do endereço): 0–9 e apagar, sem "00"; cada tecla entra no fim e o
- *   campo recebe a máscara do tipo (regras.js).
+ * - dígitos (input[data-teclado]: CNPJ, telefone, CEP e ano): 0–9 e apagar, sem "00"; cada tecla entra no fim e o
+ *   campo recebe a máscara do tipo (regras.js);
+ * - número do endereço (data-teclado="numero"): 0–9 e apagar, sem máscara; no lugar do "00", a tecla "ABC" fecha
+ *   este teclado e abre o do celular (só maiúsculas), para letras e espaços ("S/N", "120 FUNDOS"). Ao sair do
+ *   campo, ele volta a abrir o teclado do app.
  * Ao tocar no campo para abrir o teclado, o cursor vai para o fim. Com o teclado aberto, tocar de novo no campo
  * muda a posição do cursor (ou seleciona): a tecla entra ali, "apagar" apaga o dígito antes dele (ou o selecionado)
  * e a máscara é refeita mantendo o cursor depois do mesmo dígito.
@@ -22,13 +25,15 @@ import {
 
 /** Campos de dígitos: data-teclado="<tipo>" no input escolhe a máscara. */
 const MASCARA_DIGITOS = {
-  cnpj: mascaraCnpj, telefone: mascaraTelefone, cep: mascaraCep, ano: (d) => soDigitos(d).slice(0, 4), numero: (d) => soDigitos(d).slice(0, 6),
+  cnpj: mascaraCnpj, telefone: mascaraTelefone, cep: mascaraCep, ano: (d) => soDigitos(d).slice(0, 4),
 };
+const MAX_NUMERO = 12;
 
 const TECLAS = {
   valor: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'apagar'],
   qtd: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'apagar'],
   digitos: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'apagar'],
+  numero: ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'abc', '0', 'apagar'],
 };
 const ICONE_APAGAR = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-6 6M11 9l6 6"/></svg>';
 const SELETOR = '.campo-reais, .campo-qtd';
@@ -40,8 +45,11 @@ let substituir = false;
 let soltar = null;
 let esconderDepois = 0;
 
+// Campo do Nº com o teclado do celular aberto pela tecla "ABC" (até sair do campo).
+const comTecladoDoCelular = (el) => el.dataset.tecladoSistema === '1';
 const modoDe = (el) => (el && el.tagName === 'INPUT' && el.closest
-  ? (MASCARA_DIGITOS[el.dataset.teclado] ? 'digitos' : el.closest('.campo-qtd') ? 'qtd' : el.closest('.campo-reais') ? 'valor' : '') : '');
+  ? (el.dataset.teclado === 'numero' ? (comTecladoDoCelular(el) ? '' : 'numero')
+    : MASCARA_DIGITOS[el.dataset.teclado] ? 'digitos' : el.closest('.campo-qtd') ? 'qtd' : el.closest('.campo-reais') ? 'valor' : '') : '');
 export const ehCampoValor = (el) => !!modoDe(el);
 
 function criarPainel() {
@@ -67,15 +75,18 @@ function criarPainel() {
 }
 
 function montarTeclas(m) {
-  painel.setAttribute('aria-label', m === 'qtd' ? 'Teclado de quantidade' : m === 'digitos' ? 'Teclado numérico' : 'Teclado de valores');
+  painel.setAttribute('aria-label', m === 'qtd' ? 'Teclado de quantidade' : m === 'valor' ? 'Teclado de valores' : 'Teclado numérico');
+  const rotulo = { apagar: ' aria-label="Apagar"', abc: ' aria-label="Abrir o teclado do celular, para letras e espaços"' };
   painel.querySelector('.tv-teclas').innerHTML = TECLAS[m].map((k) => (k
-    ? `<button type="button" class="tv-tecla${k === '00' || k === 'apagar' ? ' tv-escura' : ''}" data-tecla="${k}"${k === 'apagar' ? ' aria-label="Apagar"' : ''}>${k === 'apagar' ? ICONE_APAGAR : k}</button>`
+    ? `<button type="button" class="tv-tecla${k === '00' || k === 'apagar' || k === 'abc' ? ' tv-escura' : ''}${k === 'abc' ? ' tv-abc' : ''}" data-tecla="${k}"${rotulo[k] || ''}>${k === 'apagar' ? ICONE_APAGAR : k === 'abc' ? 'ABC' : k}</button>`
     : '<span class="tv-vazia" aria-hidden="true"></span>')).join('');
 }
 
 function apertar(tecla) {
   if (tecla === 'pronto') { fechar(); return; }
   if (!alvo || !alvo.isConnected) { fechar(); return; }
+  if (tecla === 'abc') { abrirTecladoDoCelular(); return; }
+  if (modo === 'numero') { teclarNumero(tecla); return; }
   // Texto e seleção de onde a tecla parte. A quantidade começa um número novo na primeira tecla e, se o valor
   // guardado tiver casas decimais, passa a ser o número inteiro com o cursor no fim.
   let texto = alvo.value;
@@ -113,7 +124,7 @@ function apertar(tecla) {
 function atualizarBarra() {
   if (!painel || !alvo) return;
   let txt = 'R$ ' + (alvo.value || '0,00');
-  if (modo === 'digitos') txt = alvo.value || alvo.placeholder || '';
+  if (modo === 'digitos' || modo === 'numero') txt = alvo.value || alvo.placeholder || '';
   else if (modo === 'qtd') {
     const unid = alvo.closest('.campo-qtd').querySelector('[data-unid-txt]');
     txt = (alvo.value || '0') + (unid ? ' ' + unid.textContent : '');
@@ -141,7 +152,53 @@ function abrir(el) {
   requestAnimationFrame(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }));
 }
 
-export function fechar() {
+/** Nº do endereço: a tecla entra onde está o cursor, sem máscara (o campo pode ter letras digitadas no teclado do celular). */
+function teclarNumero(tecla) {
+  const t = alvo.value;
+  let ini = alvo.selectionStart ?? t.length;
+  const fim = alvo.selectionEnd ?? t.length;
+  let novo;
+  if (tecla === 'limpar') { novo = ''; ini = 0; }
+  else if (tecla === 'apagar') {
+    if (ini === fim && ini > 0) ini -= 1;
+    novo = t.slice(0, ini) + t.slice(fim);
+  } else {
+    novo = t.slice(0, ini) + tecla + t.slice(fim);
+    if (novo.length > MAX_NUMERO) return;
+    ini += 1;
+  }
+  alvo.value = novo;
+  alvo.setSelectionRange(ini, ini);
+  alvo.dispatchEvent(new Event('input', { bubbles: true }));
+  atualizarBarra();
+}
+
+let trocandoTeclado = false;
+
+/** Tecla "ABC": fecha o teclado do app e abre o do celular no mesmo campo, em maiúsculas. */
+function abrirTecladoDoCelular() {
+  const el = alvo;
+  trocandoTeclado = true;
+  el.dataset.tecladoSistema = '1';
+  el.setAttribute('inputmode', 'text');
+  el.setAttribute('autocapitalize', 'characters');
+  fechar({ manterFoco: true });
+  // O teclado do celular só sobe com um foco novo (ainda dentro do toque na tecla).
+  el.blur();
+  el.focus({ preventScroll: true });
+  const fim = el.value.length;
+  el.setSelectionRange(fim, fim);
+  trocandoTeclado = false;
+}
+
+/** Ao sair do campo, o Nº volta a abrir o teclado do app. */
+function voltarAoTecladoDoApp(el) {
+  delete el.dataset.tecladoSistema;
+  el.setAttribute('inputmode', 'none');
+  el.removeAttribute('autocapitalize');
+}
+
+export function fechar({ manterFoco = false } = {}) {
   if (!painel || !painel.classList.contains('aberto')) return;
   // Desce e depois some de vez (hidden), para leitores de tela e para não ocupar a tela.
   painel.classList.remove('aberto');
@@ -154,7 +211,7 @@ export function fechar() {
   const s = soltar;
   soltar = null;
   if (s) s();
-  if (el && document.activeElement === el) el.blur();
+  if (el && document.activeElement === el && !manterFoco) el.blur();
 }
 
 let esperandoTeclado = null;
@@ -229,12 +286,27 @@ export function ligarTecladoValor() {
   });
   ['mouseup', 'select'].forEach((ev) => document.addEventListener(ev, () => requestAnimationFrame(prenderCursor), true));
   // O Android não esconde um teclado já aberto quando o foco passa para um campo com inputmode="none": ele
-  // continua aberto e troca para o tipo do campo (o numérico do celular, nos campos tel). Por isso, vindo de um
+  // continua aberto e troca para o tipo do campo. Campos com type="tel" abrem o numérico do celular mesmo com
+  // inputmode="none" (por isso os telefones são type="text"). Por isso, vindo de um
   // campo de texto (direto ou logo depois de sair dele, como ao tocar num rótulo), o campo larga o foco, o
   // teclado do celular desce e só então o foco volta e o teclado do app sobe.
   let saiuDoTexto = 0;
   document.addEventListener('focusout', (e) => {
-    if (ehCampoTexto(e.target) && !ehCampoValor(e.target)) saiuDoTexto = Date.now();
+    const el = e.target;
+    if (trocandoTeclado) return;
+    if (ehCampoTexto(el) && !ehCampoValor(el)) saiuDoTexto = Date.now();
+    if (el.dataset && comTecladoDoCelular(el)) voltarAoTecladoDoApp(el);
+  }, true);
+  // Com o teclado do celular no Nº: só maiúsculas, com o cursor no mesmo lugar.
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!el.dataset || !comTecladoDoCelular(el)) return;
+    const m = el.value.toLocaleUpperCase('pt-BR');
+    if (m === el.value) return;
+    const ini = el.selectionStart;
+    const fim = el.selectionEnd;
+    el.value = m;
+    el.setSelectionRange(ini, fim);
   }, true);
   document.addEventListener('focusin', (e) => {
     const el = e.target;
