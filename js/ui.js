@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 91;
+export const VERSAO_APP = 92;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -377,9 +377,20 @@ export function abrirFolha(conteudo, { rotulo = '' } = {}) {
   fundo.innerHTML = `<div class="folha" role="dialog" aria-modal="true"${rotulo ? ` aria-labelledby="${rotulo}"` : ''}>${conteudo}</div>`;
   const anterior = document.activeElement;
   let soltar = null;
+  let fechada = false;
   const fechar = () => {
-    if (!fundo.isConnected) return;
-    fundo.remove();
+    if (fechada || !fundo.isConnected) return;
+    fechada = true;
+    // Desce e some; sai do documento quando a animação termina (ou na hora, com "reduzir movimento").
+    fundo.classList.remove('aberta');
+    fundo.classList.add('fechando');
+    const folha = fundo.querySelector('.folha');
+    const tirar = () => fundo.remove();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) tirar();
+    else {
+      folha.addEventListener('transitionend', (e) => { if (e.target === folha) tirar(); }, { once: true });
+      setTimeout(tirar, 400);
+    }
     window.removeEventListener('hashchange', fechar);
     soltar();
     if (anterior && anterior.focus) anterior.focus({ preventScroll: true });
@@ -389,6 +400,9 @@ export function abrirFolha(conteudo, { rotulo = '' } = {}) {
   fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
   window.addEventListener('hashchange', fechar);
   document.getElementById('app').appendChild(fundo);
+  // Sobe de baixo para cima: a classe entra depois do primeiro desenho, para a transição acontecer.
+  void fundo.offsetHeight;
+  fundo.classList.add('aberta');
   const foco = fundo.querySelector('button');
   if (foco) foco.focus({ preventScroll: true });
   return { el: fundo, fechar };

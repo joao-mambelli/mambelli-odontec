@@ -527,7 +527,7 @@ document.addEventListener('contextmenu', (e) => {
   document.addEventListener('touchstart', (e) => {
     y0 = null;
     if (ocupado || e.touches.length !== 1) return;
-    if (document.querySelector('.folha-fundo, .carregando, .filtros-fundo')) return;
+    if (document.querySelector('.folha-fundo:not(.fechando), .carregando, .filtros-fundo')) return;
     if (!TELAS.test(rotaAtual().caminho)) return;
     // Com os quadros do resumo compactos, puxar no topo expande os quadros (não recarrega).
     if (document.querySelector('.resumo.compacto')) return;
@@ -637,7 +637,7 @@ document.addEventListener('contextmenu', (e) => {
     if (e.touches.length !== 1) return;
     indice = indiceAba(rotaAtual().caminho);
     if (indice < 0) return;
-    if (document.querySelector('.folha-fundo, .carregando, .filtros-fundo, .tela-saindo, .previa-aba')) return;
+    if (document.querySelector('.folha-fundo:not(.fechando), .carregando, .filtros-fundo, .tela-saindo, .previa-aba')) return;
     const t = e.touches[0];
     if (t.clientX < BORDA || t.clientX > window.innerWidth - BORDA) return;
     if (e.target.closest('input, textarea, select, .barra') || rolaDeLado(e.target)) return;

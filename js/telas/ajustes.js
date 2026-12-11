@@ -114,12 +114,12 @@ export function telaAjustesProcedimentos({ raiz }) {
 // [chave, rótulo, tipo, teclado, obrigatório, exemplo]. O endereço fica separado como no cadastro de cliente.
 const CAMPOS_PERFIL = [
   ['nome', 'Nome da empresa', 'text', '', true, ''],
-  ['cnpj', 'CNPJ', 'text', 'numeric', true, ''],
+  ['cnpj', 'CNPJ', 'text', 'none', true, ''],
   ['responsavel', 'Responsável técnico', 'text', '', true, ''],
-  ['telefone', 'Telefone', 'tel', 'tel', false, ''],
-  ['whatsapp', 'WhatsApp', 'tel', 'tel', false, ''],
+  ['telefone', 'Telefone', 'tel', 'none', false, ''],
+  ['whatsapp', 'WhatsApp', 'tel', 'none', false, ''],
   ['email', 'E-mail', 'email', 'email', false, ''],
-  ['cep', 'CEP', 'text', 'numeric', false, '00000-000'],
+  ['cep', 'CEP', 'text', 'none', false, '00000-000'],
   ['rua', 'Logradouro', 'text', '', false, 'Ex.: RUA DAS FLORES'],
   ['numero', 'Nº', 'text', '', false, 'Ex.: 123'],
   ['bairro', 'Bairro', 'text', '', false, 'Ex.: CENTRO'],
@@ -127,6 +127,8 @@ const CAMPOS_PERFIL = [
   ['cidade', 'Cidade', 'text', '', false, 'Ex.: CAMPINAS'],
   ['uf', 'UF', 'text', '', false, 'Ex.: SP'],
 ];
+/** Campos que usam o teclado numérico do app (teclado-valor.js). */
+const TECLADO_PERFIL = { cnpj: 'cnpj', telefone: 'telefone', whatsapp: 'telefone', cep: 'cep' };
 const MASCARAS = {
   cnpj: mascaraCnpj, telefone: mascaraTelefone, whatsapp: mascaraTelefone, cep: mascaraCep,
   uf: (v) => maiusculas(v).replace(/[^A-Z]/g, '').slice(0, 2),
@@ -161,7 +163,7 @@ export function telaAjustesPerfil({ raiz }) {
     const endereco = ['cep', 'rua', 'numero', 'bairro', 'complemento', 'cidade', 'uf'].includes(k);
     return `<div class="grupo">
           <label for="pf-${k}" class="rot">${rot}${obrig || endereco ? '' : ' <span class="opc">(opcional)</span>'}</label>
-          <input id="pf-${k}" class="campo${MAIUSC_PERFIL.has(k) ? ' maiusc' : ''}" type="${tipo}"${modo ? ` inputmode="${modo}"` : ''}${marcador ? ` placeholder="${esc(marcador)}"` : ''} value="${esc(estado[k] || '')}" data-pf="${k}" autocomplete="off" ${extra}>
+          <input id="pf-${k}" class="campo${MAIUSC_PERFIL.has(k) ? ' maiusc' : ''}" type="${tipo}"${modo ? ` inputmode="${modo}"` : ''}${marcador ? ` placeholder="${esc(marcador)}"` : ''} value="${esc(estado[k] || '')}" data-pf="${k}"${TECLADO_PERFIL[k] ? ` data-teclado="${TECLADO_PERFIL[k]}"` : ''} autocomplete="off" ${extra}>
         </div>`;
   }
 

@@ -4,18 +4,24 @@
  * - valor (.campo-reais input): 0–9, "00" e apagar; o valor enche da direita para a esquerda (máscara de
  *   regras.js);
  * - quantidade (.campo-qtd input): 0–9 e apagar, sem "00"; número inteiro de até 4 dígitos. A primeira tecla
- *   começa um número novo. Vazio ou 0 vira 1 ao sair do campo.
+ *   começa um número novo. Vazio ou 0 vira 1 ao sair do campo;
+ * - dígitos (input[data-teclado]: CNPJ, telefone, CEP e ano): 0–9 e apagar, sem "00"; cada tecla entra no fim e o
+ *   campo recebe a máscara do tipo (regras.js).
  * Nos dois, o cursor fica sempre depois do número (não dá para mudar a posição nem selecionar).
  *
  * Fecha como o teclado normal: Pronto, tocar fora, arrastar (teclado.js tira o foco) e o "voltar" do
  * Android (o teclado é um popup com entrada no histórico, ver registrarPopup).
  */
 import { registrarPopup } from './ui.js';
-import { mascaraReais } from './regras.js';
+import { mascaraReais, mascaraCnpj, mascaraTelefone, mascaraCep, soDigitos } from './regras.js';
+
+/** Campos de dígitos: data-teclado="<tipo>" no input escolhe a máscara. */
+const MASCARA_DIGITOS = { cnpj: mascaraCnpj, telefone: mascaraTelefone, cep: mascaraCep, ano: (d) => soDigitos(d).slice(0, 4) };
 
 const TECLAS = {
   valor: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'apagar'],
   qtd: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'apagar'],
+  digitos: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'apagar'],
 };
 const ICONE_APAGAR = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M17 9l-6 6M11 9l6 6"/></svg>';
 const SELETOR = '.campo-reais, .campo-qtd';
@@ -25,9 +31,10 @@ let alvo = null;
 let modo = '';
 let substituir = false;
 let soltar = null;
+let esconderDepois = 0;
 
 const modoDe = (el) => (el && el.tagName === 'INPUT' && el.closest
-  ? (el.closest('.campo-qtd') ? 'qtd' : el.closest('.campo-reais') ? 'valor' : '') : '');
+  ? (MASCARA_DIGITOS[el.dataset.teclado] ? 'digitos' : el.closest('.campo-qtd') ? 'qtd' : el.closest('.campo-reais') ? 'valor' : '') : '');
 export const ehCampoValor = (el) => !!modoDe(el);
 
 function criarPainel() {
@@ -53,7 +60,7 @@ function criarPainel() {
 }
 
 function montarTeclas(m) {
-  painel.setAttribute('aria-label', m === 'qtd' ? 'Teclado de quantidade' : 'Teclado de valores');
+  painel.setAttribute('aria-label', m === 'qtd' ? 'Teclado de quantidade' : m === 'digitos' ? 'Teclado numérico' : 'Teclado de valores');
   painel.querySelector('.tv-teclas').innerHTML = TECLAS[m].map((k) => (k
     ? `<button type="button" class="tv-tecla${k === '00' || k === 'apagar' ? ' tv-escura' : ''}" data-tecla="${k}"${k === 'apagar' ? ' aria-label="Apagar"' : ''}>${k === 'apagar' ? ICONE_APAGAR : k}</button>`
     : '<span class="tv-vazia" aria-hidden="true"></span>')).join('');
@@ -64,7 +71,15 @@ const digitos = (s) => String(s || '').replace(/\D/g, '').replace(/^0+/, '');
 function apertar(tecla) {
   if (tecla === 'pronto') { fechar(); return; }
   if (!alvo || !alvo.isConnected) { fechar(); return; }
-  if (modo === 'qtd') {
+  if (modo === 'digitos') {
+    let d = soDigitos(alvo.value);
+    if (tecla === 'limpar') d = '';
+    else if (tecla === 'apagar') d = d.slice(0, -1);
+    else d += tecla;
+    const novo = MASCARA_DIGITOS[alvo.dataset.teclado](d);
+    if (soDigitos(novo).length < d.length) return; // já está completo
+    alvo.value = novo;
+  } else if (modo === 'qtd') {
     const base = substituir ? '' : String(Math.floor(Number(String(alvo.value).replace(',', '.')) || 0) || '');
     let d = base;
     if (tecla === 'limpar') d = '';
@@ -89,7 +104,8 @@ function apertar(tecla) {
 function atualizarBarra() {
   if (!painel || !alvo) return;
   let txt = 'R$ ' + (alvo.value || '0,00');
-  if (modo === 'qtd') {
+  if (modo === 'digitos') txt = alvo.value || alvo.placeholder || '';
+  else if (modo === 'qtd') {
     const unid = alvo.closest('.campo-qtd').querySelector('[data-unid-txt]');
     txt = (alvo.value || '0') + (unid ? ' ' + unid.textContent : '');
   }
@@ -104,8 +120,11 @@ function abrir(el) {
   substituir = m === 'qtd';
   cursorNoFim(el);
   atualizarBarra();
-  if (painel.hidden) {
+  if (!painel.classList.contains('aberto')) {
+    clearTimeout(esconderDepois);
     painel.hidden = false;
+    void painel.offsetHeight; // desenha fora da tela antes, para a subida animar
+    painel.classList.add('aberto');
     document.body.classList.add('com-teclado-valor');
     document.documentElement.style.setProperty('--altura-teclado-valor', painel.offsetHeight + 'px');
     soltar = registrarPopup(() => fechar());
@@ -114,8 +133,12 @@ function abrir(el) {
 }
 
 export function fechar() {
-  if (!painel || painel.hidden) return;
-  painel.hidden = true;
+  if (!painel || !painel.classList.contains('aberto')) return;
+  // Desce e depois some de vez (hidden), para leitores de tela e para não ocupar a tela.
+  painel.classList.remove('aberto');
+  clearTimeout(esconderDepois);
+  const rapido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  esconderDepois = setTimeout(() => { if (!painel.classList.contains('aberto')) painel.hidden = true; }, rapido ? 0 : 260);
   document.body.classList.remove('com-teclado-valor');
   const el = alvo;
   alvo = null;

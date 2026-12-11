@@ -52,14 +52,14 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
       ${cabecalho(editando ? 'Editar cliente' : 'Novo cliente', { tituloH1: true, voltar: daMaquina ? 'Voltar para o cadastro do equipamento' : 'Voltar' })}
       <main class="conteudo form form-cliente">
         ${campo('nome', 'Nome', 'Nome do cliente', { marcador: 'Ex.: CLÍNICA SORRISO ou DRA. ANA SOUZA' })}
-        ${campo('cnpj', 'CNPJ', 'CNPJ', { opcional: true, modoTeclado: 'numeric', marcador: '00.000.000/0000-00' })}
+        ${campo('cnpj', 'CNPJ', 'CNPJ', { opcional: true, modoTeclado: 'none', marcador: '00.000.000/0000-00', extra: 'data-teclado="cnpj" autocomplete="off"' })}
         <div class="grade-fones">
-          ${campo('whats', 'WhatsApp', 'WhatsApp', { opcional: true, tipo: 'tel', marcador: '(00) 00000-0000' })}
-          ${campo('tel', 'Telefone', 'Telefone', { opcional: true, tipo: 'tel', marcador: '(00) 0000-0000' })}
+          ${campo('whats', 'WhatsApp', 'WhatsApp', { opcional: true, tipo: 'tel', modoTeclado: 'none', marcador: '(00) 00000-0000', extra: 'data-teclado="telefone" autocomplete="off"' })}
+          ${campo('tel', 'Telefone', 'Telefone', { opcional: true, tipo: 'tel', modoTeclado: 'none', marcador: '(00) 0000-0000', extra: 'data-teclado="telefone" autocomplete="off"' })}
         </div>
         <h2 class="secao">Endereço <span class="opc">(opcional)</span></h2>
         <div class="grade-2">
-          ${campo('cep', 'CEP', 'CEP', { modoTeclado: 'numeric', marcador: '00000-000' })}
+          ${campo('cep', 'CEP', 'CEP', { modoTeclado: 'none', marcador: '00000-000', extra: 'data-teclado="cep" autocomplete="off"' })}
           <div class="dica-lado"><span class="dica" id="dica-cep" aria-live="polite">${esc(dicaCep)}</span></div>
         </div>
         <div class="grade-3-1">

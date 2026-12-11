@@ -131,7 +131,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
                 ${MESES_CURTOS.map((m, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${String(estado.fabMes).padStart(2, '0') === v ? ' selected' : ''}>${v} · ${m}</option>`; }).join('')}
               </select></div>
             <div class="grupo"><label for="fabAno" class="rot-peq">Ano</label>
-              <input id="fabAno" class="campo" type="text" inputmode="numeric" maxlength="4" placeholder="Ex.: 2019" value="${esc(estado.fabAno)}"></div>
+              <input id="fabAno" class="campo" type="text" inputmode="none" data-teclado="ano" autocomplete="off" maxlength="4" placeholder="Ex.: 2019" value="${esc(estado.fabAno)}"></div>
           </div>
         </fieldset>
         <div class="grupo">

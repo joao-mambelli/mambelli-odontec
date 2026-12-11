@@ -420,11 +420,17 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .por-tipo .forte { font-weight: 700; font-size: 0.875rem; }
 
 /* ---------- Folhas (confirmações) ---------- */
-.folha-fundo { position: absolute; inset: 0; z-index: 900; background: rgba(22, 32, 28, 0.45); display: flex; align-items: flex-end; }
+.folha-fundo { position: absolute; inset: 0; z-index: 900; background: rgba(22, 32, 28, 0); display: flex; align-items: flex-end; transition: background 0.2s ease-in; }
 .folha {
   width: 100%; max-height: 92%; overflow-y: auto; background: #FFFFFF; border-radius: 20px 20px 0 0;
   padding: 24px 20px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px;
+  transform: translateY(100%); transition: transform 0.2s ease-in;
 }
+/* Abrir: sobe de baixo para cima; fechar: desce (sem bloquear toques enquanto some). */
+.folha-fundo.aberta { background: rgba(22, 32, 28, 0.45); transition: background 0.26s ease-out; }
+.folha-fundo.aberta .folha { transform: none; transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.folha-fundo.fechando { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .folha-fundo, .folha-fundo .folha { transition: none !important; } }
 .folha-titulo { margin: 0; font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
 .folha-texto { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--mudo); }
 .folha-texto-peq { font-size: 0.8125rem; }
@@ -746,6 +752,10 @@ body { overflow-wrap: break-word; hyphens: auto; }
   -webkit-user-select: none; user-select: none; touch-action: manipulation;
 }
 .teclado-valor[hidden] { display: none; }
+/* Sobe de baixo para cima ao abrir e desce ao fechar (fora da tela, sem bloquear toques). */
+.teclado-valor { transform: translate(-50%, 100%); transition: transform 0.2s ease-in; pointer-events: none; }
+.teclado-valor.aberto { transform: translate(-50%, 0); transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .teclado-valor { transition: none !important; } }
 .tv-barra { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
 .tv-limpar, .tv-pronto { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; font: inherit; font-size: 0.875rem; font-weight: 600; }
 .tv-limpar { background: transparent; color: var(--mudo); }
