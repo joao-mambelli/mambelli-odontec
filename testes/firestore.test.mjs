@@ -244,8 +244,8 @@ test('tipos: renomear só sem equipamentos; excluir e restaurar pela lixeira', o
   assert.equal(dados.tipoAtivo('Fotopolimerizador LED'), null);
   assert.equal(dados.nomesTipos().includes('Fotopolimerizador LED'), false);
   assert.deepEqual(dados.tiposExcluidos().map((t) => t.Nome), ['Fotopolimerizador LED']);
-  assert.equal(dados.procedimentosDoTipo('Fotopolimerizador LED').length, 0);
-  // Os excluídos junto com o tipo não aparecem na lixeira do grupo; o excluído antes, sim.
+  // Os procedimentos do tipo continuam cadastrados (e na lista da OS); o excluído antes continua na lixeira.
+  assert.deepEqual(dados.procedimentosDoTipo('Fotopolimerizador LED').map((p) => p.Nome), ['Troca de LED']);
   assert.deepEqual(dados.procedimentosExcluidos('Fotopolimerizador LED').map((p) => p.Nome), ['Limpeza']);
   await assert.rejects(executar('restaurarProcedimento', { id: solto }), /Restaure o tipo/);
   await assert.rejects(executar('salvarTipo', { tipo: { Nome: 'fotopolimerizador led', GeraCertificado: false } }), /na lixeira/);
@@ -290,4 +290,44 @@ test('procedimento desativado (de antes da lixeira) conta como excluído', () =>
   assert.equal(dados.procExcluido({ Ativo: 'TRUE', ExcluidoEm: '' }), false);
   assert.equal(dados.procExcluido({}), false);
   assert.equal(dados.procExcluidoEm({ Ativo: 'FALSE', AtualizadoEm: '01/12/2026 10:00' }), '01/12/2026 10:00');
+});
+
+test('marca antiga de excluído junto com o tipo não conta mais', () => {
+  assert.equal(dados.procExcluido({ ExcluidoEm: '01/12/2026 10:00', ExcluidoComTipo: 't9' }), false);
+  assert.equal(dados.procExcluido({ ExcluidoEm: '01/12/2026 10:00', ExcluidoComTipo: '' }), true);
+});
+
+test('cadastrar pela OS: cadastra, atualiza só o marcado e restaura tipo e procedimento', opcoes, async () => {
+  const espera = () => new Promise((ok) => setTimeout(ok, 300));
+  const novos = (mais = {}) => ({ Unidade: 'vez', ValorPadrao: 95, DescricaoPadrao: 'original', ObservacoesPadrao: '', GarantiaPadraoMeses: 3, ValidadePadraoMeses: 0, ...mais });
+  // Nome novo: cadastra só os campos marcados (a descrição fica de fora).
+  const { id } = await executar('cadastrarProcedimentoDaOS', { nome: 'TROCA DO MANÔMETRO', tipo: 'Autoclave', novos: novos(), aplicar: ['ValorPadrao', 'GarantiaPadraoMeses'] });
+  await espera();
+  let p = dados.procedimento(id);
+  assert.equal(p.Tipo, 'Autoclave');
+  assert.equal(p.ValorPadrao, 95);
+  assert.equal(p.GarantiaPadraoMeses, '3');
+  assert.equal(p.DescricaoPadrao, '');
+  // Mesmo nome (outra caixa): atualiza só o valor; o nome cadastrado não muda.
+  const r2 = await executar('cadastrarProcedimentoDaOS', { nome: 'troca do manômetro', tipo: 'Autoclave', novos: novos({ ValorPadrao: 110, GarantiaPadraoMeses: 6 }), aplicar: ['ValorPadrao'] });
+  await espera();
+  assert.equal(r2.id, id);
+  p = dados.procedimento(id);
+  assert.equal(p.ValorPadrao, 110);
+  assert.equal(p.GarantiaPadraoMeses, '3');
+  assert.equal(p.Nome, 'TROCA DO MANÔMETRO');
+  // Tipo e procedimento na lixeira: uma gravação restaura os dois.
+  await executar('salvarTipo', { tipo: { Nome: 'Seladora', GeraCertificado: false, TextoModelo: '' } });
+  await espera();
+  const { id: sel } = await executar('salvarProcedimento', { procedimento: { Nome: 'TROCA DA RESISTÊNCIA', Tipo: 'Seladora', ValorPadrao: '50' } });
+  await espera();
+  await executar('excluirProcedimento', { id: sel });
+  await executar('excluirTipo', { nome: 'Seladora' });
+  await espera();
+  assert.equal(dados.tipoAtivo('Seladora'), null);
+  const r3 = await executar('cadastrarProcedimentoDaOS', { nome: 'TROCA DA RESISTÊNCIA', tipo: 'Seladora', novos: novos({ ValorPadrao: 50, GarantiaPadraoMeses: 0, DescricaoPadrao: '' }), aplicar: [] });
+  await espera();
+  assert.equal(r3.id, sel);
+  assert.ok(dados.tipoAtivo('Seladora'));
+  assert.equal(dados.procAtivo(dados.procedimento(sel)), true);
 });

@@ -15,7 +15,7 @@ import {
   maiusculas,
 } from '../regras.js';
 import { escolhaGarantia, ligarGarantia, estadoGarantia, escolhaValidade, ligarValidade, redesenharMantendo } from './comum.js';
-import { escolherTipoNoRascunho, voltarAoRascunho } from './form-equipamento.js';
+import { escolherTipoNoRascunho, voltarAoRascunho, rotaDoRascunho } from './form-equipamento.js';
 
 function contagem(n) {
   if (!n) return 'nenhum equipamento';
@@ -418,7 +418,7 @@ export function telaTipo({ id, busca, raiz }) {
     return { pai: 'ajustes' };
   }
   const doCadastro = novo && busca && busca.get('voltar') === 'equipamento';
-  const pai = doCadastro ? 'equipamentos/novo' : 'ajustes';
+  const pai = doCadastro ? rotaDoRascunho() : 'ajustes';
   const procsDoTipo = novo ? [] : dados.procedimentosDoTipo(original.Nome);
   const qtd = novo ? 0 : (dados.infoTipo(original.Nome).tem ? 1 : 0);
   const estado = novo
@@ -545,9 +545,7 @@ export function telaTipo({ id, busca, raiz }) {
 
   function confirmarExclusao() {
     const f = abrirFolha(`<h2 id="tit-excluir-tipo" class="folha-titulo">Excluir o tipo ${esc(original.Nome)}?</h2>
-      <p class="folha-texto">${procsDoTipo.length
-        ? 'O tipo e ' + (procsDoTipo.length === 1 ? 'o procedimento dele vão' : 'os ' + procsDoTipo.length + ' procedimentos dele vão')
-        : 'O tipo vai'} para a lixeira. Você pode restaurar depois.</p>
+      <p class="folha-texto">O tipo vai para a lixeira. Você pode restaurar depois.</p>
       <p class="folha-texto">${qtd ? 'Os equipamentos deste tipo e as OS já feitas continuam como estão.' : 'As OS já feitas continuam como estão.'}</p>
       <button type="button" class="btn btn-perigo" data-sim>Excluir tipo</button>
       <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-excluir-tipo' });
@@ -573,11 +571,10 @@ export function telaTiposExcluidos({ raiz }) {
     const itens = dados.tiposExcluidos();
     raiz.innerHTML = `<div class="tela">
       ${cabecalho('Tipos excluídos', { tituloH1: true, voltar: 'Voltar para os tipos de equipamento' })}
-      <p class="intro">Restaurar traz o tipo de volta como estava, com os procedimentos que foram excluídos junto.</p>
       <main class="lista">
         ${itens.length ? itens.map((t) => {
           const n = dados.nEquipamentosDoTipo(t.Nome);
-          const np = dados.procedimentos().filter((p) => p.ExcluidoComTipo === t.ID).length;
+          const np = dados.procedimentosDoTipo(t.Nome).length;
           const detalhe = [n === null ? '' : contagem(n), np + (np === 1 ? ' procedimento' : ' procedimentos')].filter(Boolean).join(' · ');
           return `<div class="cartao item-lixeira">
             <div class="item-lixeira-textos">
@@ -610,7 +607,6 @@ export function telaProcedimentosExcluidos({ busca, raiz }) {
     const itens = dados.procedimentosExcluidos(tipo);
     raiz.innerHTML = `<div class="tela">
       ${cabecalho('Procedimentos excluídos', { subtitulo: tipo || 'Gerais', voltar: 'Voltar para os procedimentos' })}
-      <p class="intro">Restaurar traz o procedimento de volta como estava.</p>
       <main class="lista">
         ${itens.length ? itens.map((p) => `<div class="cartao item-lixeira">
           <div class="item-lixeira-textos">

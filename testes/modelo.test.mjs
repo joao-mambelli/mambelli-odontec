@@ -165,3 +165,46 @@ test('cadastros: cliente, equipamento, tipo, procedimento e perfil', () => {
   assert.throws(() => m.validarPerfil({ nome: 'X', responsavel: 'Y' }), /CNPJ/);
   assert.equal(m.validarPerfil({ nome: 'X', responsavel: 'Y', cnpj: 'CNPJ 1', uf: 's.p' }).uf, 'SP');
 });
+
+test('caixa para ser reutilizado: textos e campos de cada caso', () => {
+  const cat = [
+    { ID: 'p1', Nome: 'TROCA DA BORRACHA', Tipo: 'Autoclave', Unidade: 'vez', ValorPadrao: 120, GarantiaPadraoMeses: '3', ValidadePadraoMeses: '0' },
+    { ID: 'p2', Nome: 'TROCA DO PRESSOSTATO', Tipo: 'Autoclave', ValorPadrao: 180, GarantiaPadraoMeses: '3', ExcluidoEm: 'x' },
+    { ID: 'p3', Nome: 'DESLOCAMENTO', Tipo: '', Unidade: 'km', ValorPadrao: 2 },
+  ];
+  const excluido = (p) => !!p.ExcluidoEm;
+  const novos = (mais = {}) => ({ Unidade: 'vez', ValorPadrao: 120, DescricaoPadrao: '', ObservacoesPadrao: '', GarantiaPadraoMeses: 3, ValidadePadraoMeses: 0, ...mais });
+  const of = (nome, mais = {}, extra = {}) => m.ofertaCadastro({ nome, lugar: 'Autoclave', tipoNaLixeira: false, tipoRotulo: 'AUTOCLAVE', procedimentos: cat, novos: novos(mais), semValidade: false, excluido, ...extra });
+  const chaves = (o) => o.campos.map(([k]) => k);
+  assert.equal(of(''), null);
+  // Nome novo: os campos que fogem do padrão de um cadastro novo.
+  let o = of('troca do manômetro', { DescricaoPadrao: 'original' });
+  assert.equal(o.texto, 'Cadastrar este procedimento para ser reutilizado');
+  assert.deepEqual(chaves(o), ['ValorPadrao', 'DescricaoPadrao', 'GarantiaPadraoMeses']);
+  // Igual ao cadastrado (sem diferenciar maiúsculas): nada a oferecer.
+  assert.equal(of('Troca da Borracha'), null);
+  o = of('TROCA DA BORRACHA', { ValorPadrao: 140, GarantiaPadraoMeses: 6 });
+  assert.equal(o.texto, 'Atualizar este procedimento para ser reutilizado');
+  assert.deepEqual(chaves(o), ['ValorPadrao', 'GarantiaPadraoMeses']);
+  // Validade travada não entra na comparação.
+  assert.equal(of('TROCA DA BORRACHA', { ValidadePadraoMeses: 12 }, { semValidade: true }), null);
+  // Na lixeira.
+  assert.equal(of('TROCA DO PRESSOSTATO', { ValorPadrao: 180 }).texto, 'Restaurar este procedimento da lixeira para ser reutilizado');
+  assert.equal(of('TROCA DO PRESSOSTATO', { ValorPadrao: 210 }).texto, 'Restaurar este procedimento da lixeira e atualizar para ser reutilizado');
+  // Tipo na lixeira: os cinco casos.
+  const t = { tipoNaLixeira: true };
+  assert.equal(of('NOVO', {}, t).texto, 'Restaurar o tipo AUTOCLAVE da lixeira e cadastrar este procedimento para ser reutilizado');
+  assert.equal(of('TROCA DA BORRACHA', {}, t).texto, 'Restaurar o tipo AUTOCLAVE da lixeira');
+  assert.equal(of('TROCA DA BORRACHA', { ValorPadrao: 1 }, t).texto, 'Restaurar o tipo AUTOCLAVE da lixeira e atualizar este procedimento para ser reutilizado');
+  assert.equal(of('TROCA DO PRESSOSTATO', { ValorPadrao: 180 }, t).texto, 'Restaurar o tipo AUTOCLAVE e este procedimento da lixeira para ser reutilizado');
+  assert.equal(of('TROCA DO PRESSOSTATO', { ValorPadrao: 1 }, t).texto, 'Restaurar o tipo AUTOCLAVE e restaurar este procedimento da lixeira e atualizar para ser reutilizado');
+  // Mesmo nome em outro lugar não conta.
+  assert.equal(of('DESLOCAMENTO').texto, 'Cadastrar este procedimento para ser reutilizado');
+  // Valor em branco vira "sem valor padrão"; campo desmarcado fica como estava.
+  o = of('TROCA DA BORRACHA', { ValorPadrao: '', GarantiaPadraoMeses: 6 });
+  const r = m.montarCadastro(o, { nome: 'TROCA DA BORRACHA', lugar: 'Autoclave', novos: novos({ ValorPadrao: '', GarantiaPadraoMeses: 6 }), aplicar: ['ValorPadrao'] });
+  assert.equal(r.ValorPadrao, '');
+  assert.equal(r.GarantiaPadraoMeses, '3');
+  assert.equal(r.ID, 'p1');
+});
+

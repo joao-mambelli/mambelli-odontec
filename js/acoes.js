@@ -12,7 +12,7 @@ import * as dados from './dados.js';
 import {
   agora, novoId, validarCliente, buscaCliente, proximoVencimento, SEM_VENCIMENTO, validarEquipamento,
   validarOS, derivadosOS, servicoDoEquipamento, validadeDoMapa, contabilOS, deltaEstatisticas, validarTipo,
-  validarProcedimento, validarPerfil, lerForma, SITUACAO,
+  validarProcedimento, validarPerfil, lerForma, SITUACAO, ofertaCadastro, montarCadastro,
 } from './modelo.js';
 import { ativo } from './regras.js';
 
@@ -439,30 +439,32 @@ const naLixeira = () => ({ ExcluidoEm: agora(), excluidoQuando: isoAgora() });
 const foraDaLixeira = { ExcluidoEm: '', excluidoQuando: '', ExcluidoComTipo: '', Ativo: 'TRUE' };
 
 /**
- * Manda o tipo para a lixeira, com os procedimentos dele que estão fora dela (voltam juntos ao restaurar).
- * Nada é apagado: os equipamentos continuam com o tipo, e as OS antigas não mudam.
+ * Manda o tipo para a lixeira. Os procedimentos dele continuam cadastrados. Nada é apagado: os equipamentos
+ * continuam com o tipo, e as OS antigas não mudam.
  */
 async function excluirTipo({ nome }) {
   const t = dados.tipo(nome);
   if (!t) throw new Error('Tipo não encontrado: ' + nome);
   if (t.ExcluidoEm) return {};
-  const db = dados.banco();
-  const lote = writeBatch(db);
-  const marca = naLixeira();
-  lote.update(doc(db, 'tipos', t.ID), { ...marca, AtualizadoEm: agora() });
-  dados.procedimentosDoTipo(nome).forEach((p) => lote.update(doc(db, 'procedimentos', p.ID), { ...marca, ExcluidoComTipo: t.ID }));
+  const lote = writeBatch(dados.banco());
+  lote.update(doc(dados.banco(), 'tipos', t.ID), { ...naLixeira(), AtualizadoEm: agora() });
   await enviarLote(lote);
   return {};
+}
+
+/** Tira o tipo da lixeira (no lote dado). Limpa também a marca antiga dos procedimentos que tinham ido junto. */
+function tirarTipoDaLixeira(lote, t) {
+  const db = dados.banco();
+  lote.update(doc(db, 'tipos', t.ID), { ExcluidoEm: '', excluidoQuando: '', AtualizadoEm: agora() });
+  dados.procedimentos().filter((p) => p.ExcluidoComTipo === t.ID)
+    .forEach((p) => lote.update(doc(db, 'procedimentos', p.ID), foraDaLixeira));
 }
 
 async function restaurarTipo({ id }) {
   const t = dados.tiposTodos().find((x) => x.ID === id);
   if (!t) throw new Error('Tipo não encontrado.');
-  const db = dados.banco();
-  const lote = writeBatch(db);
-  lote.update(doc(db, 'tipos', id), { ExcluidoEm: '', excluidoQuando: '', AtualizadoEm: agora() });
-  dados.procedimentos().filter((p) => p.ExcluidoComTipo === id)
-    .forEach((p) => lote.update(doc(db, 'procedimentos', p.ID), foraDaLixeira));
+  const lote = writeBatch(dados.banco());
+  tirarTipoDaLixeira(lote, t);
   await enviarLote(lote);
   return {};
 }
@@ -493,6 +495,39 @@ async function salvarProcedimento({ procedimento }) {
   let id = procedimento.ID;
   if (v.registro) lote.update(doc(db, 'procedimentos', id), { ...v.campos, AtualizadoEm: agora() });
   else {
+    const ref = doc(collection(db, 'procedimentos'));
+    id = ref.id;
+    lote.set(ref, { ...v.campos, CriadoEm: agora(), AtualizadoEm: agora() });
+  }
+  await enviarLote(lote);
+  return { id };
+}
+
+/**
+ * Caixa "para ser reutilizado" da tela do procedimento da OS: cadastra, atualiza (só os campos marcados em
+ * aplicar) ou restaura o procedimento e, se o tipo estiver na lixeira, restaura o tipo, tudo numa gravação.
+ * A oferta é refeita aqui com os dados atuais (o que a tela mostrou pode ter mudado). Devolve { id }.
+ */
+async function cadastrarProcedimentoDaOS({ nome, tipo, novos, aplicar, semValidade }) {
+  const lugar = tipo || '';
+  const t = lugar ? dados.tipo(lugar) : null;
+  if (lugar && !t) throw new Error('Tipo de equipamento desconhecido: ' + lugar);
+  const todos = dados.procedimentos();
+  const oferta = ofertaCadastro({
+    nome, lugar, tipoNaLixeira: dados.tipoExcluido(t), tipoRotulo: lugar, procedimentos: todos, novos: novos || {},
+    semValidade: !lugar || !!semValidade, excluido: dados.procExcluido,
+  });
+  if (!oferta) return { id: '' };
+  // O tipo volta da lixeira nesta mesma gravação: a validação aceita os tipos da lixeira.
+  const v = validarProcedimento(montarCadastro(oferta, { nome, lugar, novos, aplicar }), { tipos: dados.tiposTodos(), procedimentos: todos });
+  const db = dados.banco();
+  const lote = writeBatch(db);
+  if (oferta.restaurarTipo) tirarTipoDaLixeira(lote, t);
+  let id;
+  if (v.registro) {
+    id = v.registro.ID;
+    lote.update(doc(db, 'procedimentos', id), { ...v.campos, ...(oferta.restaurarProc ? foraDaLixeira : {}), AtualizadoEm: agora() });
+  } else {
     const ref = doc(collection(db, 'procedimentos'));
     id = ref.id;
     lote.set(ref, { ...v.campos, CriadoEm: agora(), AtualizadoEm: agora() });
@@ -568,6 +603,7 @@ const ACOES = {
   salvarProcedimento,
   excluirProcedimento,
   restaurarProcedimento,
+  cadastrarProcedimentoDaOS,
   salvarPerfil,
   enviarImagem,
 };

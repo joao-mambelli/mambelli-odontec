@@ -279,6 +279,73 @@ export function validarProcedimento(dados, { tipos, procedimentos }) {
   return { registro, campos };
 }
 
+// ---------- Cadastrar o procedimento pela OS ----------
+
+/** Campos do cadastro que a tela do procedimento da OS pode levar, na ordem da tela, com o rótulo de cada um. */
+export const CAMPOS_CADASTRO = [
+  ['Unidade', 'Cobrado por'], ['ValorPadrao', 'Valor padrão'], ['DescricaoPadrao', 'Descrição padrão'],
+  ['ObservacoesPadrao', 'Observações padrão'], ['GarantiaPadraoMeses', 'Garantia padrão'], ['ValidadePadraoMeses', 'Validade padrão'],
+];
+/** Como fica um procedimento novo em Ajustes antes de preencher: é o que um campo desmarcado recebe. */
+const PADRAO_CADASTRO = { Unidade: 'vez', ValorPadrao: '', DescricaoPadrao: '', ObservacoesPadrao: '', GarantiaPadraoMeses: 0, ValidadePadraoMeses: 0 };
+
+function normalCampo(campo, v) {
+  if (campo === 'Unidade') return UNIDADES.includes(v) ? v : 'vez';
+  if (campo === 'ValorPadrao') return v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? '' : Math.round(Number(v) * 100) / 100;
+  if (campo === 'GarantiaPadraoMeses' || campo === 'ValidadePadraoMeses') return Number(v) || 0;
+  return String(v || '').trim();
+}
+
+/**
+ * O que a caixa "para ser reutilizado" da tela do procedimento da OS oferece. O nome é comparado sem diferenciar
+ * maiúsculas, só no mesmo lugar (lugar: tipo do equipamento; '' = gerais). novos: campos do cadastro como a tela
+ * está agora. semValidade: a validade não conta (procedimento geral, ou travada por outro procedimento do
+ * equipamento). tipoNaLixeira e excluido(p) dizem o que está na lixeira; tipoRotulo é o nome do tipo nos textos.
+ * Devolve null quando não há nada a oferecer (nome vazio, ou procedimento cadastrado igual com o tipo fora da
+ * lixeira). campos: [chave, rótulo] dos que mudam no cadastro (ou que fogem do padrão, num cadastro novo).
+ */
+export function ofertaCadastro({ nome, lugar, tipoNaLixeira, tipoRotulo, procedimentos, novos, semValidade, excluido }) {
+  const n = String(nome || '').trim().toLowerCase();
+  if (!n) return null;
+  const existente = procedimentos.find((p) => (p.Tipo || '') === (lugar || '') && String(p.Nome || '').trim().toLowerCase() === n) || null;
+  const base = existente || PADRAO_CADASTRO;
+  const campos = CAMPOS_CADASTRO
+    .filter(([k]) => !(semValidade && k === 'ValidadePadraoMeses'))
+    .filter(([k]) => normalCampo(k, novos[k]) !== normalCampo(k, base[k]));
+  const naLixeira = !!(existente && excluido(existente));
+  const muda = campos.length > 0;
+  let textoCaixa;
+  if (!tipoNaLixeira) {
+    if (!existente) textoCaixa = 'Cadastrar este procedimento para ser reutilizado';
+    else if (naLixeira) textoCaixa = muda ? 'Restaurar este procedimento da lixeira e atualizar para ser reutilizado'
+      : 'Restaurar este procedimento da lixeira para ser reutilizado';
+    else if (muda) textoCaixa = 'Atualizar este procedimento para ser reutilizado';
+    else return null;
+  } else {
+    const t = 'Restaurar o tipo ' + tipoRotulo;
+    if (!existente) textoCaixa = t + ' da lixeira e cadastrar este procedimento para ser reutilizado';
+    else if (naLixeira) textoCaixa = muda ? t + ' e restaurar este procedimento da lixeira e atualizar para ser reutilizado'
+      : t + ' e este procedimento da lixeira para ser reutilizado';
+    else textoCaixa = muda ? t + ' da lixeira e atualizar este procedimento para ser reutilizado' : t + ' da lixeira';
+  }
+  return {
+    texto: textoCaixa, existente, campos, restaurarTipo: !!tipoNaLixeira, restaurarProc: naLixeira,
+    // Muda quando o caso muda (outro procedimento, entrou ou saiu da lixeira, passou a ter ou não diferenças).
+    chave: [existente ? existente.ID : 'novo', naLixeira, !!tipoNaLixeira, muda].join('|'),
+  };
+}
+
+/**
+ * Dados do cadastro a gravar (no formato de validarProcedimento): o procedimento como está (ou o padrão de um
+ * novo) com os campos marcados (aplicar) trocados pelos da tela. O nome de um cadastrado não muda.
+ */
+export function montarCadastro(oferta, { nome, lugar, novos, aplicar }) {
+  const usar = new Set(aplicar || []);
+  const r = oferta.existente ? { ...oferta.existente } : { ...PADRAO_CADASTRO, Nome: nome, Tipo: lugar || '' };
+  oferta.campos.forEach(([k]) => { if (usar.has(k)) r[k] = novos[k]; });
+  return r;
+}
+
 const CAMPOS_PERFIL = ['nome', 'cnpj', 'responsavel', 'telefone', 'whatsapp', 'email', 'cep', 'rua', 'numero',
   'complemento', 'bairro', 'cidade', 'uf'];
 

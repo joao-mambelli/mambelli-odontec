@@ -9,10 +9,15 @@ import { adicionarEquipamentoNaOS } from './os-form.js';
 const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 import { redesenharMantendo } from './comum.js';
 
-// Rascunho do "Novo equipamento": sobrevive à ida até "Cadastrar novo cliente" e à volta.
+// Rascunho do "Novo equipamento": sobrevive à ida até "Cadastrar novo cliente" ou "Novo tipo" e à volta,
+// também no cadastro aberto pela OS ou pelo cliente (cada caminho tem o seu; rascunhoRota diz qual).
 let rascunho = null;
 let rascunhoInicial = ''; // como o rascunho começou (para saber se há alterações)
+let rascunhoRota = '';
 let manterRascunho = false;
+
+/** Tela do cadastro em andamento (para o "Novo tipo" voltar a ela quando não há histórico). */
+export const rotaDoRascunho = () => rascunhoRota || 'equipamentos/novo';
 
 /** Chamado pelo cadastro de cliente (tela 8b): o cliente novo já volta selecionado. */
 export function escolherClienteNoRascunho(clienteId) {
@@ -39,6 +44,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
     return { pai: 'clientes' };
   }
   const pai = editando ? 'equipamento/' + id : clienteFixo ? 'cliente/' + clienteFixo : 'clientes';
+  const rotaNovo = clienteFixo ? 'cliente/' + clienteFixo + '/novo-equipamento' + (daOS ? '?voltar=os' : '') : 'equipamentos/novo';
 
   let estado;
   if (editando) {
@@ -48,7 +54,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
       identTipo: ident.tipo, identValor: maiusculas(ident.valor), Observacoes: original.Observacoes,
       ...lerTensao(original.Tensao), fabAno: String(original.FabricacaoAno || ''), fabMes: String(original.FabricacaoMes || ''),
     };
-  } else if (!clienteFixo && rascunho && manterRascunho) {
+  } else if (rascunho && manterRascunho && rascunhoRota === rotaNovo) {
     estado = rascunho;
   } else {
     const tipo = dados.nomesTipos()[0] || '';
@@ -56,7 +62,9 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
       ClienteID: clienteFixo || '', Tipo: tipo, Marca: '', Modelo: '', identTipo: 'ns', identValor: '',
       Observacoes: '', v127: false, v220: false, fabAno: '', fabMes: '',
     };
-    if (!clienteFixo) { rascunho = estado; rascunhoInicial = foto(estado); }
+    rascunho = estado;
+    rascunhoInicial = foto(estado);
+    rascunhoRota = rotaNovo;
   }
   manterRascunho = false;
   const inicial = estado === rascunho ? rascunhoInicial : foto(estado);
@@ -87,13 +95,14 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
     const blocoTipo = editando
       ? `<div class="grupo"><span class="rot">Tipo</span>
           <div class="campo-travado">${icone.cadeado()}${esc(estado.Tipo)}</div></div>`
-      : `<fieldset class="grupo-fs"><legend class="rot">Tipo</legend>
-          <select id="tipo" class="campo" aria-label="Tipo">
+      : `<div class="grupo">
+          <div class="secao-cab"><label for="tipo" class="rot">Tipo</label>
+            <a href="#/ajustes/tipo/novo?voltar=equipamento" class="btn-peq btn-adicionar" data-novo-tipo>${icone.mais(16)}Novo tipo</a></div>
+          <select id="tipo" class="campo">
             ${estado.Tipo ? '' : '<option value="" selected disabled>Escolha o tipo</option>'}
             ${dados.nomesTipos().map((t) => `<option value="${esc(t)}"${estado.Tipo === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}
           </select>
-          ${clienteFixo ? '' : '<a href="#/ajustes/tipo/novo?voltar=equipamento" class="link-acao" data-novo-tipo>+ Novo tipo</a>'}
-        </fieldset>`;
+        </div>`;
 
     raiz.innerHTML = `<div class="tela">
       ${cabecalho(editando ? 'Editar equipamento' : 'Novo equipamento', { tituloH1: true })}
@@ -202,7 +211,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
       adicionarEquipamentoNaOS(novo.ID);
       return;
     }
-    if (!clienteFixo) rascunho = null;
+    rascunho = null;
     ir(novo ? 'equipamento/' + novo.ID : pai, { substituir: true });
   }
 

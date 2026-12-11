@@ -15,6 +15,7 @@
  */
 import * as dados from '../dados.js';
 import { executar } from '../acoes.js';
+import { ofertaCadastro } from '../modelo.js';
 import { tentar, ir, voltar } from '../app.js';
 import { esc, icone, cabecalho, chip, abrirFolha, mostrarErro, avisarNaProxima, foto } from '../ui.js';
 import {
@@ -540,6 +541,8 @@ export function telaItemOS({ raiz }) {
  * Procedimento do equipamento ou geral. A lista suspensa traz os procedimentos cadastrados (Ajustes ›
  * Procedimentos): escolher um preenche todos os campos, que continuam editáveis, até o nome. Sem escolher,
  * é só digitar (procedimento avulso). Garantia (e validade, no equipamento) vêm do cadastro e podem mudar aqui.
+ * No rodapé, a caixa "para ser reutilizado" cadastra, atualiza ou restaura o procedimento (e o tipo, se estiver
+ * na lixeira) ao tocar no botão; as caixas filhas escolhem os campos que vão para o cadastro (modelo.js).
  */
 export function telaProcOS({ id: alvo, busca, raiz }) {
   const r = rascunho;
@@ -591,6 +594,106 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
     });
   }
   const inicial = foto(estado);
+
+  // Caixa "para ser reutilizado" (fora do estado: marcá-la não conta como alteração do procedimento).
+  const lugar = doItem ? e.Tipo : '';
+  const tipoDoEquip = doItem ? dados.tipo(e.Tipo) : null;
+  const cad = { marcado: false, desmarcados: new Set(), chave: '' };
+  let oferta = null;
+
+  /** Campos do cadastro como a tela está agora. */
+  function novosDoEstado() {
+    const v = String(estado.valorTxt).trim() === '' ? '' : numeroValor(estado.valorTxt);
+    return {
+      Unidade: estado.unidade,
+      ValorPadrao: v === '' || v === null || !Number.isFinite(Number(v)) ? '' : v,
+      DescricaoPadrao: estado.descricao.trim(),
+      ObservacoesPadrao: estado.observacoes.trim(),
+      GarantiaPadraoMeses: estado.gMeses,
+      ValidadePadraoMeses: doItem ? estado.meses : 0,
+    };
+  }
+
+  function calcularOferta() {
+    if (doItem && !tipoDoEquip) return null;
+    return ofertaCadastro({
+      nome: maiusculas(estado.nome), lugar, tipoNaLixeira: dados.tipoExcluido(tipoDoEquip), tipoRotulo: maiusculas(lugar),
+      procedimentos: dados.procedimentos(), novos: novosDoEstado(), semValidade: !doItem || validadeTravada, excluido: dados.procExcluido,
+    });
+  }
+
+  const quadroCaixa = () => `<span class="caixa-quadro">${icone.marcado()}</span>`;
+  function htmlCaixa(of) {
+    const filhos = of.campos.map(([k, rot]) => {
+      const m = !cad.desmarcados.has(k);
+      return `<button type="button" role="checkbox" aria-checked="${m}" class="caixa cad-filho${m ? ' marcada' : ''}" data-cad-campo="${k}">
+        ${quadroCaixa()}<span class="caixa-textos"><span class="t">${esc(rot)}</span></span></button>`;
+    }).join('');
+    return `<div class="cad-caixa${cad.marcado ? ' marcada' : ''}">
+      <button type="button" role="checkbox" aria-checked="${cad.marcado}" class="caixa cad-principal${cad.marcado ? ' marcada' : ''}" data-cad-principal>
+        ${quadroCaixa()}<span class="caixa-textos"><span class="t">${esc(of.texto)}</span></span></button>
+      <div class="cad-desliza${cad.marcado && of.campos.length ? ' aberto' : ''}" data-cad-filhos>
+        <div class="cad-desliza-dentro">${of.campos.length ? `<div class="cad-filhos" role="group" aria-label="O que vai para o cadastro">${filhos}</div>` : ''}</div>
+      </div>
+    </div>`;
+  }
+
+  /** Marca da caixa principal e abertura das filhas, sem redesenhar (as filhas deslizam). */
+  function aplicarMarca() {
+    const caixa = raiz.querySelector('.cad-caixa');
+    if (!caixa) return;
+    caixa.classList.toggle('marcada', cad.marcado);
+    const pr = caixa.querySelector('[data-cad-principal]');
+    pr.classList.toggle('marcada', cad.marcado);
+    pr.setAttribute('aria-checked', String(cad.marcado));
+    const fl = caixa.querySelector('[data-cad-filhos]');
+    fl.classList.toggle('aberto', cad.marcado && !!(oferta && oferta.campos.length));
+  }
+
+  function ligarCaixa() {
+    const pr = raiz.querySelector('[data-cad-principal]');
+    if (!pr) return;
+    pr.addEventListener('click', () => {
+      cad.marcado = !cad.marcado;
+      if (cad.marcado) {
+        // As filhas sempre aparecem todas marcadas.
+        cad.desmarcados.clear();
+        raiz.querySelectorAll('[data-cad-campo]').forEach((b) => { b.classList.add('marcada'); b.setAttribute('aria-checked', 'true'); });
+      }
+      aplicarMarca();
+    });
+    raiz.querySelectorAll('[data-cad-campo]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.cadCampo;
+      if (cad.desmarcados.has(k)) cad.desmarcados.delete(k); else cad.desmarcados.add(k);
+      const m = !cad.desmarcados.has(k);
+      b.classList.toggle('marcada', m);
+      b.setAttribute('aria-checked', String(m));
+      // Desmarcar todas desmarca a principal.
+      if (oferta && oferta.campos.every(([c]) => cad.desmarcados.has(c))) {
+        cad.marcado = false;
+        aplicarMarca();
+      }
+    }));
+  }
+
+  /**
+   * Refaz a caixa conforme o que está na tela. Aparecer e sumir deslizam (a caixa antiga fica até sair);
+   * mudar de caso (outro procedimento, outra situação) desmarca.
+   */
+  function atualizarCaixa() {
+    const wrap = raiz.querySelector('[data-cad]');
+    if (!wrap) return;
+    const of = calcularOferta();
+    const chave = of ? of.chave : '';
+    if (chave !== cad.chave) { cad.marcado = false; cad.desmarcados.clear(); cad.chave = chave; }
+    oferta = of;
+    if (of) {
+      wrap.querySelector('.cad-desliza-dentro').innerHTML = htmlCaixa(of);
+      ligarCaixa();
+    }
+    void wrap.offsetHeight; // a transição parte do estado atual
+    wrap.classList.toggle('aberto', !!of);
+  }
 
   function textoOpcao(p) {
     return p.Nome + ' · ' + (p.ValorPadrao !== '' && p.ValorPadrao !== null && p.ValorPadrao !== undefined
@@ -676,6 +779,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
         ${editandoProc ? `<button type="button" class="btn btn-perigo-contorno" data-remover-proc>${icone.lixeira(18)}Remover da OS</button>` : ''}
       </main>
       <div class="rodape-acao">
+        <div class="cad-desliza cad-rodape${oferta ? ' aberto' : ''}" data-cad><div class="cad-desliza-dentro">${oferta ? htmlCaixa(oferta) : ''}</div></div>
         <button type="button" class="btn btn-primario" data-adicionar>${editandoProc ? 'Salvar alterações' : doItem ? 'Adicionar ao equipamento' : 'Adicionar à OS'}</button>
       </div>
     </div>`;
@@ -688,14 +792,14 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       focarNome(true);
     });
     const nome = raiz.querySelector('#nome-proc');
-    nome.addEventListener('input', () => { estado.nome = nome.value; });
+    nome.addEventListener('input', () => { estado.nome = nome.value; atualizarCaixa(); });
     raiz.querySelectorAll('[data-unid]').forEach((b) => b.addEventListener('click', () => {
       if (estado.unidade !== b.dataset.unid) estado.qtd = 1;
       estado.unidade = b.dataset.unid;
       redesenhar();
     }));
-    raiz.querySelector('#desc-proc').addEventListener('input', (ev) => { estado.descricao = ev.target.value; });
-    raiz.querySelector('#obs-proc').addEventListener('input', (ev) => { estado.observacoes = ev.target.value; });
+    raiz.querySelector('#desc-proc').addEventListener('input', (ev) => { estado.descricao = ev.target.value; atualizarCaixa(); });
+    raiz.querySelector('#obs-proc').addEventListener('input', (ev) => { estado.observacoes = ev.target.value; atualizarCaixa(); });
     // Km anda de 5 em 5 (1, 5, 10, 15…; de 38, + vai a 40 e − a 35); vez e hora, de 1 em 1.
     const km = estado.unidade === 'km';
     raiz.querySelector('[data-qmenos]').addEventListener('click', () => {
@@ -733,10 +837,13 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       estado.valorTxt = ev.target.value;
       atualizarTotal();
       ajustarConta();
+      atualizarCaixa();
     });
     ligarGarantia(raiz, estado, redesenhar);
     if (doItem && !validadeTravada) ligarValidade(raiz, estado, redesenhar);
     raiz.querySelector('[data-adicionar]').addEventListener('click', adicionar);
+    ligarCaixa();
+    atualizarCaixa();
     const rem = raiz.querySelector('[data-remover-proc]');
     if (rem) rem.addEventListener('click', () => {
       lista.splice(idx, 1);
@@ -752,12 +859,23 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
     if (selecionar) nome.select();
   }
 
-  function adicionar() {
+  async function adicionar() {
     const nome = maiusculas(estado.nome).trim();
     if (!nome) return mostrarErro('Escreva o nome do procedimento.', 'Falta o nome');
     if (!valorDigitadoValido(estado.valorTxt)) return mostrarErro('Digite o valor só com números e vírgula, por exemplo 80,00.', 'Valor inválido');
+    let procId = estado.procId;
+    const of = calcularOferta();
+    if (of && cad.marcado && of.chave === cad.chave) {
+      const aplicar = of.campos.map(([k]) => k).filter((k) => !cad.desmarcados.has(k));
+      let r;
+      const ok = await tentar(async () => {
+        r = await executar('cadastrarProcedimentoDaOS', { nome, tipo: lugar, novos: novosDoEstado(), aplicar, semValidade: !doItem || validadeTravada });
+      });
+      if (!ok) return;
+      if (r && r.id) procId = r.id;
+    }
     const proc = {
-      ProcedimentoID: estado.procId,
+      ProcedimentoID: procId,
       Nome: nome,
       Descricao: estado.descricao.trim(),
       Observacoes: estado.observacoes.trim(),

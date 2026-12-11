@@ -447,6 +447,25 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .caixa-textos .t { font-size: 0.9375rem; font-weight: 600; }
 .caixa-textos .d { font-size: 0.8125rem; color: var(--mudo); }
 
+/* Caixa "para ser reutilizado" no rodapé do procedimento da OS. Aparecer e sumir deslizam: a altura vai de 0 ao
+   tamanho da caixa e o conteúdo fica preso embaixo, então ela sobe de baixo para cima e desce ao sumir. As caixas
+   filhas (campos que vão para o cadastro) abrem do mesmo jeito dentro da principal. */
+.cad-desliza { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t2) ease; }
+.cad-desliza.aberto { grid-template-rows: 1fr; }
+.cad-desliza-dentro { min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.rodape-acao > .cad-rodape { margin-bottom: -8px; } /* fechada, não deixa o espaço do gap acima do botão */
+.cad-rodape .cad-caixa { margin-bottom: 10px; }
+.cad-caixa { background: #FFFFFF; border: 1px solid var(--borda); border-radius: 12px; transition: border-color var(--t1); }
+.cad-caixa.marcada { border-color: var(--primaria); }
+.cad-caixa .caixa { width: 100%; border: 0; background: none; font: inherit; }
+.cad-principal { padding: 10px 12px; }
+.cad-principal .t { line-height: 1.35; }
+.cad-filhos { margin: 0 12px 6px 46px; padding-top: 4px; border-top: 1px solid var(--borda-cartao); display: flex; flex-direction: column; }
+.cad-caixa .cad-filho { padding: 2px 0; min-height: 34px; border-radius: 8px; }
+.cad-filho .caixa-quadro { width: 20px; height: 20px; }
+.cad-filho .caixa-textos .t { font-size: 0.875rem; }
+@media (prefers-reduced-motion: reduce) { .cad-desliza { transition: none; } }
+
 /* ---------- Camada de carregamento ---------- */
 @keyframes girar { to { transform: rotate(360deg); } }
 .carregando {

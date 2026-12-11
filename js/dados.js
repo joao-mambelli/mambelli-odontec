@@ -165,8 +165,10 @@ export const anosEstatisticas = () => [...cfg.estatisticas.entries()].filter(([,
 
 /*
  * Tipos: { ID, Nome, GeraCertificado, TextoModelo, ExcluidoEm, excluidoQuando }. Procedimentos: { ..., Tipo,
- * ExcluidoEm, excluidoQuando, ExcluidoComTipo }. Excluir só marca (lixeira): equipamentos e OS antigas continuam
- * achando o tipo e o procedimento. Procedimento "desativado" (Ativo FALSE, de antes da lixeira) conta como excluído.
+ * ExcluidoEm, excluidoQuando }. Excluir só marca (lixeira): equipamentos e OS antigas continuam achando o tipo e o
+ * procedimento. Excluir um tipo não mexe nos procedimentos dele: eles continuam cadastrados (e na lista da OS dos
+ * equipamentos que já são do tipo). Procedimento "desativado" (Ativo FALSE, de antes da lixeira) conta como excluído.
+ * ExcluidoComTipo é a marca da regra antiga (procedimento que ia para a lixeira junto com o tipo): não conta mais.
  */
 const porNome = (a, b) => a.Nome.localeCompare(b.Nome, 'pt-BR');
 const maisRecente = (a, b) => String(b.excluidoQuando || '').localeCompare(String(a.excluidoQuando || ''));
@@ -185,15 +187,15 @@ export const geraCertificado = (nome) => !!(tipo(nome) && tipo(nome).GeraCertifi
 /** Todos os procedimentos, também os da lixeira (as OS antigas apontam para eles). */
 export const procedimentos = () => cfg.procedimentos.slice().sort(porNome);
 export const procedimento = (id) => cfg.procedimentos.find((p) => p.ID === id) || null;
-export const procExcluido = (p) => !!(p && (p.ExcluidoEm || String(p.Ativo).toUpperCase() === 'FALSE'));
+export const procExcluido = (p) => !!(p && ((p.ExcluidoEm && !p.ExcluidoComTipo) || String(p.Ativo).toUpperCase() === 'FALSE'));
 export const procAtivo = (p) => !procExcluido(p);
 /** Data da exclusão para mostrar (o desativado de antes da lixeira usa a última alteração). */
 export const procExcluidoEm = (p) => String(p.ExcluidoEm || p.AtualizadoEm || '');
 export const procedimentosGerais = () => procedimentos().filter((p) => !p.Tipo && procAtivo(p));
 export const procedimentosDoTipo = (tipoNome) => procedimentos().filter((p) => p.Tipo === tipoNome && procAtivo(p));
-/** Lixeira de um grupo (tipoNome '' = gerais). Os excluídos junto com o tipo ficam com o tipo. */
+/** Lixeira de um grupo (tipoNome '' = gerais). */
 export const procedimentosExcluidos = (tipoNome) => cfg.procedimentos
-  .filter((p) => (p.Tipo || '') === (tipoNome || '') && procExcluido(p) && !p.ExcluidoComTipo)
+  .filter((p) => (p.Tipo || '') === (tipoNome || '') && procExcluido(p))
   .sort((a, b) => maisRecente(a, b) || porNome(a, b));
 
 // ---------- Consultas síncronas (o que já está na memória) ----------
