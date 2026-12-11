@@ -319,11 +319,9 @@ button:disabled { cursor: default; opacity: 0.5; }
 .btn-secundario { background: #FFFFFF; border: 1px solid var(--borda); color: var(--texto); }
 .btn-perigo { background: var(--perigo); color: #FFFFFF; margin-top: 8px; }
 .btn-texto { min-height: 44px; background: none; color: var(--texto); font-size: 0.9375rem; }
-.btn-cancelar { min-height: 40px; font-size: 0.875rem; color: var(--mudo); }
 .btn-link-forte { min-height: 40px; font-size: 0.875rem; color: var(--primaria); }
 .btn-perigo-contorno { margin-top: 12px; min-height: 52px; border-radius: 14px; border: 1px solid var(--perigo-borda); background: #FFFFFF; color: var(--perigo); font-size: 1rem; }
 .rodape-acao { padding: 12px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
-.rodape-borda { border-top: 1px solid var(--borda-cartao); }
 
 /* ---------- Formulários ---------- */
 .grupo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -743,7 +741,7 @@ body { overflow-wrap: break-word; hyphens: auto; }
 /* Teclado de valores do app (campos em reais): 0–9, "00" e apagar; fica por baixo, no lugar do teclado do celular. */
 .teclado-valor {
   position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: 100%; max-width: 480px; z-index: 40;
-  box-sizing: border-box; background: #E6E9E7; border-top: 1px solid var(--borda); box-shadow: 0 -6px 16px rgba(22, 32, 28, 0.08);
+  box-sizing: border-box; background: #E6E9E7; border-top: 1px solid var(--borda);
   padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px;
   -webkit-user-select: none; user-select: none; touch-action: manipulation;
 }
@@ -759,7 +757,9 @@ body { overflow-wrap: break-word; hyphens: auto; }
 .tv-tecla:active, .tv-limpar:active { background: #C4CBC7; }
 .tv-pronto:active { background: var(--primaria-escura); }
 /* Com o teclado aberto, a tela ganha espaço embaixo para o campo não ficar escondido atrás dele. */
-.com-teclado-valor .conteudo { padding-bottom: calc(var(--altura-teclado-valor, 320px) + 16px); }
+body.com-teclado-valor .tela > .conteudo { padding-bottom: calc(var(--altura-teclado-valor, 320px) + 16px); }
+/* A faixa de degradê de baixo (telas sem barra nem rodapé) ficaria no meio da tela, acima do espaço do teclado. */
+body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .tv-vazia { display: block; }
 
 /* Bloco de valores do procedimento (conta em linha): Cobrado por, Quantidade × Valor e o Total, num cartão. */
@@ -793,9 +793,9 @@ body { overflow-wrap: break-word; hyphens: auto; }
    A última peça do cabeçalho (a que vem logo antes da área que rola) termina num degradê de --degrade
    para o transparente, dentro da própria altura: a área que rola sobe por baixo dela (margem negativa)
    e ganha o mesmo tanto de espaço em cima, então no topo nada fica coberto. A barra de baixo faz o
-   mesmo para cima (ver "Barra inferior"). Telas sem a barra: uma faixa fixa na borda de baixo da área
+   mesmo para cima (ver "Barra inferior"), e o rodapé de ações segue o padrão da barra. Telas sem a barra: uma faixa fixa na borda de baixo da área
    que rola, da cor do fundo para o transparente. */
-.tela > .lista, .tela > .conteudo, .area-lista, .rodape-acao { background: var(--fundo); }
+.tela > .lista, .tela > .conteudo, .area-lista { background: var(--fundo); }
 .tela > :has(+ .lista), .tela > :has(+ .conteudo) {
   position: relative; z-index: 3;
   background: linear-gradient(var(--cab) calc(100% - var(--degrade)), var(--cab-0));
@@ -808,12 +808,24 @@ body { overflow-wrap: break-word; hyphens: auto; }
 .tela > .conteudo.conteudo-est { padding-top: var(--degrade); }
 /* Com a barra de baixo logo depois: o fim do conteúdo para acima do fundo da barra. */
 .tela > .lista:has(+ .barra), .area-lista:has(+ .barra) > .lista { padding-bottom: calc(12px + var(--barra-extra)); }
-.tela > .conteudo:has(+ .barra) { padding-bottom: calc(16px + var(--barra-extra)); }
+.tela > .conteudo:has(+ .barra), .tela > .conteudo:has(+ .rodape-acao) { padding-bottom: calc(16px + var(--barra-extra)); }
+/* Rodapé de ações (botões de salvar): mesmo fundo e degradê da barra de baixo, sem linha em cima.
+   Sobe --barra-extra por cima da área que rola; os botões ficam no mesmo lugar. */
+.rodape-acao {
+  position: relative; z-index: 3;
+  margin-top: calc(-1 * var(--barra-extra)); padding-top: calc(12px + var(--barra-extra));
+  background: linear-gradient(var(--barra-fundo-0), var(--barra-fundo) var(--degrade)),
+    linear-gradient(transparent var(--barra-extra), var(--fundo) var(--barra-extra));
+}
+/* Rodapé seguido da barra (Ajustes › Perfil): os dois formam um bloco só; a barra não sobe nem tem degradê. */
+.rodape-acao:has(+ .barra) { padding-bottom: 4px; }
+.rodape-acao + .barra { margin-top: 0; padding-top: 0; min-height: 72px; background: var(--barra-fundo); }
+.rodape-acao + .barra .barra-marca { top: 0; }
 /* Sem a barra logo depois: faixa fixa embaixo. O sticky para no espaçamento de baixo da área que rola;
    o bottom negativo (igual a esse espaçamento) leva a faixa até a borda. */
 .tela > .lista { --pad-baixo: 12px; }
 .tela > .conteudo { --pad-baixo: 16px; }
-.tela > .lista:not(:has(+ .barra))::after, .tela > .conteudo:not(:has(+ .barra))::after {
+.tela > .lista:not(:has(+ .barra, + .rodape-acao))::after, .tela > .conteudo:not(:has(+ .barra, + .rodape-acao))::after {
   content: ''; position: sticky; bottom: calc(-1 * var(--pad-baixo, 16px)); flex: none; height: var(--degrade); margin-top: auto;
   background: linear-gradient(var(--fundo-0), var(--fundo)); pointer-events: none;
 }

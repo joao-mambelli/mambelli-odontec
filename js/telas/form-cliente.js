@@ -41,8 +41,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
     const formas = dados.formasPagamento();
     let botoes;
     if (editando) {
-      botoes = `<button type="button" class="btn btn-primario" data-salvar>Salvar alterações</button>
-        <button type="button" class="btn btn-texto btn-cancelar" data-voltar>Cancelar</button>`;
+      botoes = '<button type="button" class="btn btn-primario" data-salvar>Salvar alterações</button>';
     } else if (daMaquina) {
       botoes = '<button type="button" class="btn btn-primario" data-salvar>Salvar e voltar a cadastrar equipamento</button>';
     } else {
@@ -91,7 +90,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir cliente</button>` : ''}
       </main>
-      <div class="rodape-acao rodape-borda">${botoes}</div>
+      <div class="rodape-acao">${botoes}</div>
     </div>`;
 
     raiz.querySelectorAll('[data-campo]').forEach((c) => c.addEventListener('input', () => {

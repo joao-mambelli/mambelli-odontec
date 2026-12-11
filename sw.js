@@ -7,7 +7,7 @@
  * Os pedidos ao backend (POST) e ao ViaCEP nunca passam pelo cache. O gerador de PDF (js/vendor/pdfmake*.js), o visualizador (js/vendor/pdfjs)
  * e as fontes do PDF não entram na lista: são guardados na primeira vez em que a OS em PDF é gerada.
  */
-const VERSAO = 'odontec-v90'; // mudar junto com VERSAO_APP em js/ui.js
+const VERSAO = 'odontec-v91'; // mudar junto com VERSAO_APP em js/ui.js
 const ARQUIVOS = [
   './',
   './index.html',

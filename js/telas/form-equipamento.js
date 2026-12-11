@@ -140,9 +140,8 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir equipamento</button>` : ''}
       </main>
-      <div class="rodape-acao${editando ? ' rodape-borda' : ''}">
+      <div class="rodape-acao">
         <button type="button" class="btn btn-primario" data-salvar>${editando ? 'Salvar alterações' : 'Salvar equipamento'}</button>
-        ${editando ? '<button type="button" class="btn btn-texto btn-cancelar" data-voltar>Cancelar</button>' : ''}
       </div>
     </div>`;
 

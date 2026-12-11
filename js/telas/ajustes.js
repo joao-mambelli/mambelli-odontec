@@ -177,7 +177,7 @@ export function telaAjustesPerfil({ raiz }) {
         <div class="grade-3-1">${campoPerfil('cidade')}${campoPerfil('uf', 'maxlength="2"')}</div>
         ${blocoImagem('logo', 'Logo <span class="opc">(opcional)</span>', 'Aparece nas vias das OS.', estado.temLogo)}
         ${blocoImagem('assinatura', 'Assinatura <span class="opc">(opcional)</span>', 'Aparece nos documentos assinados.', estado.temAssinatura)}
-      </main>`, { rodape: '<div class="rodape-acao rodape-borda"><button type="button" class="btn btn-primario" data-salvar>Salvar perfil</button></div>' });
+      </main>`, { rodape: '<div class="rodape-acao"><button type="button" class="btn btn-primario" data-salvar>Salvar perfil</button></div>' });
     raiz.querySelectorAll('[data-pf]').forEach((i) => i.addEventListener('input', () => {
       const m = MASCARAS[i.dataset.pf];
       if (m) { const v = m(i.value); if (v !== i.value) i.value = v; }
@@ -325,7 +325,7 @@ export function telaProcedimento({ id, busca, raiz }) {
           <span class="switch" aria-hidden="true"><span></span></span>
         </button>`}
       </main>
-      <div class="rodape-acao rodape-borda"><button type="button" class="btn btn-primario" data-salvar>${novo ? 'Salvar procedimento' : 'Salvar alterações'}</button></div>
+      <div class="rodape-acao"><button type="button" class="btn btn-primario" data-salvar>${novo ? 'Salvar procedimento' : 'Salvar alterações'}</button></div>
     </div>`;
     raiz.querySelector('#nome-p').addEventListener('input', (e) => { estado.Nome = e.target.value; });
     raiz.querySelector('#valor-p').addEventListener('input', (e) => { estado.valorTxt = e.target.value; });

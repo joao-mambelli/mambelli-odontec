@@ -261,7 +261,7 @@ export function telaFormOS({ raiz }) {
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir-os>${icone.lixeira(18)}Excluir OS</button>` : ''}
       </main>
-      <div class="rodape-acao rodape-borda">
+      <div class="rodape-acao">
         <button type="button" class="btn btn-primario" data-enviar>${editando ? 'Salvar alterações' : 'Abrir OS'}</button>
       </div>
     </div>`;
@@ -457,7 +457,7 @@ export function telaItemOS({ raiz }) {
         </section>` : ''}
         ${ed.idx >= 0 ? `<button type="button" class="btn btn-perigo-contorno" data-remover>${icone.lixeira(18)}Remover da OS</button>` : ''}
       </main>
-      <div class="rodape-acao rodape-borda">
+      <div class="rodape-acao">
         <button type="button" class="btn btn-primario" data-salvar>Salvar na OS</button>
       </div>
     </div>`;
@@ -666,7 +666,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
         </fieldset>` : ''}
         ${editandoProc ? `<button type="button" class="btn btn-perigo-contorno" data-remover-proc>${icone.lixeira(18)}Remover da OS</button>` : ''}
       </main>
-      <div class="rodape-acao rodape-borda">
+      <div class="rodape-acao">
         <button type="button" class="btn btn-primario" data-adicionar>${editandoProc ? 'Salvar alterações' : doItem ? 'Adicionar ao equipamento' : 'Adicionar à OS'}</button>
       </div>
     </div>`;
