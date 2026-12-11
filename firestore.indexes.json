@@ -1,0 +1,1317 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tipos",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Situacao",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pg",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "ano",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "mes",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "ClienteID",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "equipamentoIds",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "os",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "excluidoQuando",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "clientes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "proximoVencimento",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Nome",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "clientes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "busca",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "proximoVencimento",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Nome",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "clientes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "Nome",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "clientes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "excluido",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "excluidoQuando",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "compartilhamentos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "documento",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "em",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

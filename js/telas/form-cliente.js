@@ -1,5 +1,6 @@
 /** Telas 8. Novo cliente, 8b. Novo cliente vindo do novo equipamento e 9. Editar cliente. */
 import * as dados from '../dados.js';
+import { executar } from '../acoes.js';
 import { tentar, ir, voltar } from '../app.js';
 import { esc, icone, cabecalho, abrirFolha, mostrarErro, avisarNaProxima, foto } from '../ui.js';
 import { mascaraCnpj, mascaraTelefone, mascaraCep, soDigitos, listaSeparada, maiusculas } from '../regras.js';
@@ -160,15 +161,15 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
     });
     cliente.Pagamento = estado.pagamento.join('; ');
     if (editando) cliente.ID = id;
-    const antes = new Set(dados.todosClientes().map((c) => c.ID));
-    const ok = await tentar(() => dados.executar('salvarCliente', { cliente }));
+    let r;
+    const ok = await tentar(async () => { r = await executar('salvarCliente', { cliente }); });
     if (!ok) return;
     if (editando) {
       avisarNaProxima('Alterações salvas.');
       ir('cliente/' + id, { substituir: true });
       return;
     }
-    const novo = dados.todosClientes().find((c) => !antes.has(c.ID));
+    const novo = r && r.id ? dados.cliente(r.id) : null;
     if (daMaquina) {
       if (novo) escolherClienteNoRascunho(novo.ID);
       voltarAoRascunho();
@@ -207,7 +208,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
     f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
     f.el.querySelector('[data-sim]').addEventListener('click', async () => {
       f.fechar();
-      const ok = await tentar(() => dados.executar('excluirCliente', { id, ...opcoes }));
+      const ok = await tentar(() => executar('excluirCliente', { id, ...opcoes }));
       if (ok) {
         avisarNaProxima('Cliente excluído. Para desfazer, use a lixeira desta tela.');
         ir('clientes', { substituir: true });

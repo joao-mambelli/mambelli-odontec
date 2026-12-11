@@ -1,189 +1,221 @@
 /**
- * Seção "Arquivos" da OS: "Via da OS" e "Certificado(s)", com os botões de gerar, o aviso de arquivo
- * desatualizado, Abrir (visualizador dentro do app) e Compartilhar (um botão manda todos os certificados).
- * Os PDFs são baixados do backend (base64) em segundo plano assim que a tela abre, para que o toque em
- * Compartilhar abra direto o compartilhar do Android com os ARQUIVOS (o Android só abre logo depois de um toque).
- * Sem esse recurso no navegador, os PDFs são baixados no aparelho.
+ * Documentos da OS: "Via da OS" e "Certificados" (os certificados são um documento só, compartilhados juntos).
+ * Os PDFs são gerados na hora, no aparelho (js/gerar-pdf.js), e não ficam guardados. Cada compartilhamento
+ * concluído grava uma foto (os dados impressos e as versões das imagens); se algo muda depois, a seção avisa e o
+ * botão passa a "Gerar nova versão e compartilhar". O ícone de relógio abre o histórico, que gera de novo o PDF
+ * de cada foto (compartilhar de lá não grava foto nova).
+ * Os PDFs são preparados em segundo plano assim que a tela abre, para que o toque em Compartilhar abra direto o
+ * compartilhar do Android (ele só abre logo depois de um toque).
  */
-import { pedir } from '../api.js';
+import * as dados from '../dados.js';
+import { executar } from '../acoes.js';
 import { tentar } from '../app.js';
-import { esc, icone, abrirFolha, mostrarErro, mostrarCarregando, esconderCarregando, registrarPopup } from '../ui.js';
-import { validaAteMesAno, nomeEquipamento, ehImportada } from '../regras.js';
-import { itensComCertificado, arquivosDesatualizados } from '../gerar-pdf.js';
+import {
+  esc, icone, cabecalho, abrirFolha, mostrarErro, mostrarCarregando, esconderCarregando, registrarPopup,
+} from '../ui.js';
+import { ehImportada } from '../regras.js';
+import { situacaoDocumento, gerarDocumento } from '../gerar-pdf.js';
 
 const ICONE_CERT = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F5F5F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path d="M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5"/></svg>';
 const ICONE_OLHO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const ICONE_GERAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M12 11v6M9 14h6"/></svg>';
 const ICONE_ALERTA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>';
 const ICONE_DOC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F5F5F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>';
+const ICONE_HISTORICO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/></svg>';
+
+const dois = (n) => String(n).padStart(2, '0');
+/** ISO → "11/12/2026 às 14:32" (hora do aparelho). */
+export function dataHora(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} às ${dois(d.getHours())}:${dois(d.getMinutes())}`;
+}
+
+const NOME_DOC = { via: 'Via da OS', certificados: 'Certificados' };
 
 /** Linha de um arquivo: ícone, nome e detalhe, e o Abrir à direita. */
-function linha(iconeHtml, titulo, detalhe, qual, osId, itemId = '') {
+function linha(iconeHtml, titulo, detalhe, abrirAttrs) {
   return `<div class="arq-linha">
     <div class="arquivo-icone">${iconeHtml}</div>
     <div class="arquivo-textos"><span class="t">${esc(titulo)}</span>${detalhe ? `<span class="d">${esc(detalhe)}</span>` : ''}</div>
-    <button type="button" class="btn-peq btn-abrir" data-abrir="${esc(qual)}" data-id="${esc(osId)}" data-item="${esc(itemId)}" aria-label="Abrir ${esc(titulo)}">${ICONE_OLHO}Abrir</button>
+    <button type="button" class="btn-peq btn-abrir" ${abrirAttrs} aria-label="Abrir ${esc(titulo)}">${ICONE_OLHO}Abrir</button>
   </div>`;
 }
 
 const faixa = (texto) => `<div class="arq-aviso" role="status">${ICONE_ALERTA}<span>${esc(texto)}</span></div>`;
 
-/** novo: arquivo ainda não gerado (botão com contorno); senão, laranja se desatualizado ou link simples. */
-function botaoGerar(texto, acao, desatualizado, novo) {
-  if (novo) return `<button type="button" class="btn btn-gerar" data-gerar="${acao}">${ICONE_GERAR}${esc(texto)}</button>`;
-  return desatualizado
-    ? `<button type="button" class="btn btn-gerar btn-gerar-alerta" data-gerar="${acao}">${ICONE_GERAR}${esc(texto)}</button>`
-    : `<button type="button" class="btn-link btn-link-centro" data-gerar="${acao}">${esc(texto)}</button>`;
+/** Título da seção, com o relógio do histórico à direita (só depois do primeiro compartilhamento). */
+function tituloSecao(idTitulo, tituloHtml, documento, osId, comHistorico) {
+  const rotulo = documento === 'via' ? 'Histórico de compartilhamentos da via da OS' : 'Histórico de compartilhamentos dos certificados';
+  return `<div class="arq-cab">
+    <h2 id="${idTitulo}" class="secao-titulo">${tituloHtml}</h2>
+    ${comHistorico ? `<a class="btn-historico" href="#/os/${esc(osId)}/historico/${documento}" aria-label="${rotulo}">${ICONE_HISTORICO}</a>` : ''}
+  </div>`;
 }
 
+/** Botão de compartilhar; com modificações depois do último compartilhamento, "Gerar nova versão e compartilhar". */
+function botaoCompartilhar(texto, documento, modificado) {
+  return modificado
+    ? `<button type="button" class="btn-peq btn-compartilhar btn-compartilhar-2" data-compartilhar="${documento}">${icone.compartilhar()}<span>Gerar nova versão<br>e compartilhar</span></button>`
+    : `<button type="button" class="btn-peq btn-compartilhar" data-compartilhar="${documento}">${icone.compartilhar()}${esc(texto)}</button>`;
+}
+
+/** Situações atuais da OS (via e certificados), guardadas por tela para ligarArquivos. */
+const situacoes = new WeakMap();
+
 /**
- * HTML da seção Arquivos ('' se não há nada a mostrar). c = dados.osCompleta(id).
- * Via da OS e certificados: podem ser gerados a qualquer momento (a validade só vale ao concluir a OS).
- * OS excluída ou importada: só mostra os arquivos que existem.
+ * HTML da seção de documentos ('' se não há nada a mostrar). c = dados.osCompleta(id).
+ * OS excluída ou importada: não compartilha; mostra só o acesso ao histórico, se houver.
  */
 export function secaoArquivos(c) {
-  const { os, itens } = c;
-  const podeGerar = !os.ExcluidoEm && !ehImportada(os);
-  const desat = arquivosDesatualizados(c);
+  const { os } = c;
+  const pode = !os.ExcluidoEm && !ehImportada(os);
+  const via = situacaoDocumento(c, 'via');
+  const cert = situacaoDocumento(c, 'certificados');
   const partes = [];
 
   // Via da OS
-  let via = '';
-  if (os.OsLink) {
-    via = `<div class="cartao arq-cartao">
-        ${desat.via ? faixa('A via da OS está desatualizada.') : ''}
-        ${linha(ICONE_DOC, 'OS ' + (os.Numero || '—'), 'PDF', 'os', os.ID)}
-        <button type="button" class="btn-peq btn-compartilhar" data-compartilhar="os" data-id="${esc(os.ID)}">${icone.compartilhar()}Compartilhar</button>
+  if (pode) {
+    partes.push(`<section aria-labelledby="tit-via" class="secao-lista">
+      ${tituloSecao('tit-via', 'Via da OS', 'via', os.ID, !!via.ultimo)}
+      <div class="cartao arq-cartao">
+        ${via.modificado ? faixa('Houve modificações depois do último compartilhamento, em ' + dataHora(via.ultimo.em) + '.') : ''}
+        ${linha(ICONE_DOC, 'OS ' + (os.Numero || '—'), 'PDF', 'data-abrir="via"')}
+        ${botaoCompartilhar('Compartilhar', 'via', via.modificado)}
       </div>
-      ${podeGerar ? botaoGerar('Gerar via da OS de novo', 'via', desat.via, false) : ''}`;
-  } else if (podeGerar) {
-    via = botaoGerar('Gerar via da OS', 'via', false, true);
+    </section>`);
+  } else if (via.ultimo) {
+    partes.push(`<section aria-labelledby="tit-via" class="secao-lista">${tituloSecao('tit-via', 'Via da OS', 'via', os.ID, true)}</section>`);
   }
-  if (via) partes.push(`<section aria-labelledby="tit-via" class="secao-lista"><h2 id="tit-via" class="secao-titulo">Via da OS</h2>${via}</section>`);
 
   // Certificados
-  const existentes = itens.filter(({ item }) => item.CertificadoLink);
-  const com = itensComCertificado(c);
-  const n = existentes.length || com.length;
-  const podeGerarCert = podeGerar && com.length > 0;
-  const textoGerar = com.length > 1 ? 'Gerar certificados' : 'Gerar certificado';
-  let cert = '';
-  if (existentes.length) {
-    const comp = existentes.length > 1 ? `Compartilhar os ${existentes.length} certificados` : 'Compartilhar';
-    cert = `<div class="cartao arq-cartao">
-        ${desat.certificados ? faixa(existentes.length > 1 ? 'Os certificados estão desatualizados.' : 'O certificado está desatualizado.') : ''}
-        ${existentes.map(({ item, equipamento }) => {
-          const ate = validaAteMesAno(item);
-          return linha(ICONE_CERT, equipamento ? nomeEquipamento(equipamento) : 'Certificado', ate ? 'Válido até ' + ate : '', 'certificado', os.ID, item.ID);
-        }).join('')}
-        <button type="button" class="btn-peq btn-compartilhar" data-compartilhar="certificados" data-id="${esc(os.ID)}" data-itens="${esc(existentes.map(({ item }) => item.ID).join(','))}">${icone.compartilhar()}${esc(comp)}</button>
-      </div>
-      ${podeGerarCert ? botaoGerar(textoGerar + ' de novo', 'certificados', desat.certificados, false) : ''}`;
-  } else if (podeGerarCert) {
-    cert = botaoGerar(textoGerar, 'certificados', false, true);
-  }
-  if (cert) {
+  const lista = cert.entrada.certificados;
+  const n = lista.length;
+  if (pode && n) {
     const titulo = n > 1 ? `Certificados <span class="mudo">(${n})</span>` : 'Certificado';
-    partes.push(`<section aria-labelledby="tit-cert" class="secao-lista"><h2 id="tit-cert" class="secao-titulo">${titulo}</h2>${cert}</section>`);
+    partes.push(`<section aria-labelledby="tit-cert" class="secao-lista">
+      ${tituloSecao('tit-cert', titulo, 'certificados', os.ID, !!cert.ultimo)}
+      <div class="cartao arq-cartao">
+        ${cert.modificado ? faixa('Houve modificações depois do último compartilhamento, em ' + dataHora(cert.ultimo.em) + '.') : ''}
+        ${lista.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="certificados" data-item="${esc(x.itemId)}"`)).join('')}
+        ${botaoCompartilhar(n > 1 ? `Compartilhar os ${n} certificados` : 'Compartilhar', 'certificados', cert.modificado)}
+      </div>
+    </section>`);
+  } else if (cert.ultimo) {
+    partes.push(`<section aria-labelledby="tit-cert" class="secao-lista">
+      ${tituloSecao('tit-cert', 'Certificados', 'certificados', os.ID, true)}
+      ${pode ? `<div class="cartao arq-cartao">${faixa('Esta OS não tem mais certificados. O último compartilhamento foi em ' + dataHora(cert.ultimo.em) + '.')}</div>` : ''}
+    </section>`);
   }
   return partes.join('');
 }
 
-/** Liga os botões dentro de raiz. acoes: { via(), certificados() } para os botões de gerar. */
-export function ligarArquivos(raiz, acoes = {}) {
-  raiz.querySelectorAll('[data-abrir]').forEach((b) => {
-    preparar(b.dataset.id, b.dataset.abrir, b.dataset.item);
-    b.addEventListener('click', () => abrir(b.dataset.id, b.dataset.abrir, b.dataset.item));
+/**
+ * Liga os botões da seção. redesenhar(): desenha a tela de novo (depois de gravar a foto do compartilhamento).
+ */
+export function ligarArquivos(raiz, c, redesenhar) {
+  if (c.os.ExcluidoEm || ehImportada(c.os)) return;
+  const sit = { via: situacaoDocumento(c, 'via'), certificados: situacaoDocumento(c, 'certificados') };
+  situacoes.set(raiz, sit);
+  const osId = c.os.ID;
+  const atual = (documento) => ({
+    osId, documento, entrada: sit[documento].entrada, imagens: sit[documento].imagens, impressao: sit[documento].impressao,
+    em: sit[documento].modificado || !sit[documento].ultimo ? '' : sit[documento].ultimo.em,
+    registrar: true,
   });
   raiz.querySelectorAll('[data-compartilhar]').forEach((b) => {
-    const lista = pedidosDe(b);
-    b.addEventListener('click', () => compartilhar(lista));
+    const v = atual(b.dataset.compartilhar);
+    preparar(v);
+    b.addEventListener('click', () => compartilhar(v, redesenhar));
   });
-  raiz.querySelectorAll('[data-gerar]').forEach((b) => {
-    const fn = acoes[b.dataset.gerar];
-    if (fn) b.addEventListener('click', fn);
+  raiz.querySelectorAll('[data-abrir]').forEach((b) => {
+    const v = atual(b.dataset.abrir);
+    b.addEventListener('click', () => abrir(v, b.dataset.item || '', redesenhar));
   });
 }
 
-/** [{ id, qual, itemId }] dos arquivos de um botão Compartilhar. */
-function pedidosDe(b) {
-  if (b.dataset.compartilhar === 'os') return [{ id: b.dataset.id, qual: 'os', itemId: '' }];
-  return b.dataset.itens.split(',').filter(Boolean).map((itemId) => ({ id: b.dataset.id, qual: 'certificado', itemId }));
-}
+// ---------- Geração em segundo plano ----------
 
-const chaveDe = (id, qual, itemId) => id + '/' + qual + '/' + (itemId || '');
-const prontos = new Map(); // chave → File já baixado
-const baixando = new Map(); // chave → Promise do download em segundo plano
+/**
+ * v (uma versão de um documento): { osId, documento, entrada, imagens, impressao, em, registrar }.
+ * em: data da versão ('' = nova, ainda não compartilhada). registrar: grava a foto ao compartilhar.
+ */
+const chaveDe = (v) => v.osId + '/' + v.documento + '/' + v.impressao + '/' + (v.em || '');
+const prontos = new Map(); // chave → File[]
+const gerando = new Map(); // chave → Promise<File[]>
 
-/** Baixa o PDF em segundo plano, sem cobrir a tela (erros ficam para o toque em Abrir ou Compartilhar). */
-function preparar(id, qual, itemId) {
-  const chave = chaveDe(id, qual, itemId);
-  if (prontos.has(chave) || baixando.has(chave)) return;
-  const p = buscar(id, qual, itemId, { silencioso: true })
-    .then((f) => { if (baixando.get(chave) === p) prontos.set(chave, f); return f; })
-    .catch(() => null)
-    .finally(() => { if (baixando.get(chave) === p) baixando.delete(chave); });
-  baixando.set(chave, p);
-}
-
-async function buscar(id, qual, itemId, espera) {
-  const r = await pedir('pdfBase64', { id, qual, itemId }, espera);
-  const binario = atob(r.base64);
-  const bytes = new Uint8Array(binario.length);
-  for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
-  return new File([bytes], r.nome, { type: 'application/pdf' });
-}
-
-/** Os arquivos prontos ou, se ainda não chegaram, espera os downloads (mostrando o carregando). */
-async function baixarTodos(pedidos) {
-  const faltam = pedidos.filter((p) => !prontos.has(chaveDe(p.id, p.qual, p.itemId)));
-  if (faltam.length) {
-    mostrarCarregando();
-    try {
-      for (const p of faltam) {
-        const chave = chaveDe(p.id, p.qual, p.itemId);
-        let f = baixando.has(chave) ? await baixando.get(chave) : null;
-        if (!f) f = await buscar(p.id, p.qual, p.itemId, { silencioso: true });
-        prontos.set(chave, f);
-      }
-    } finally {
-      esconderCarregando();
-    }
+function gerar(v) {
+  const chave = chaveDe(v);
+  if (prontos.has(chave)) return Promise.resolve(prontos.get(chave));
+  if (!gerando.has(chave)) {
+    const p = gerarDocumento(v.documento, v.entrada, v.imagens, { em: v.em })
+      .then((arquivos) => { prontos.set(chave, arquivos); return arquivos; })
+      .finally(() => gerando.delete(chave));
+    gerando.set(chave, p);
   }
-  return pedidos.map((p) => prontos.get(chaveDe(p.id, p.qual, p.itemId)));
+  return gerando.get(chave);
 }
 
-/** Esquece os PDFs baixados de uma OS (depois de gerar de novo). */
-export function esquecerArquivos(osId) {
-  [prontos, baixando].forEach((m) => [...m.keys()].forEach((k) => { if (k.startsWith(osId + '/')) m.delete(k); }));
+/** Gera em segundo plano, sem cobrir a tela (erros ficam para o toque). */
+const preparar = (v) => { gerar(v).catch(() => {}); };
+
+/** Os PDFs prontos ou, se ainda não estão, espera a geração (mostrando o carregando). */
+async function esperar(v) {
+  const chave = chaveDe(v);
+  if (prontos.has(chave)) return prontos.get(chave);
+  mostrarCarregando();
+  try {
+    return await gerar(v);
+  } finally {
+    esconderCarregando();
+  }
 }
+
+// ---------- Compartilhar ----------
 
 const podeCompartilhar = (arquivos) => !!(navigator.canShare && navigator.canShare({ files: arquivos }));
 
-async function compartilhar(pedidos) {
-  const ja = pedidos.map((p) => prontos.get(chaveDe(p.id, p.qual, p.itemId)));
-  if (ja.every(Boolean) && podeCompartilhar(ja)) {
-    // Já baixados: abre o compartilhar na hora, ainda dentro do toque.
+/** Grava a foto do compartilhamento (só da versão atual; o histórico não grava foto nova). */
+async function registrar(v, redesenhar) {
+  if (!v.registrar) return;
+  const ok = await tentar(() => executar('registrarCompartilhamento', {
+    id: v.osId, documento: v.documento, impressao: v.impressao, entrada: v.entrada, imagens: v.imagens,
+  }));
+  if (ok && redesenhar) redesenhar();
+}
+
+/** Abre o compartilhar do Android. Devolve true se concluído, false se cancelado; lança se não abriu. */
+async function abrirCompartilhar(arquivos) {
+  try {
+    await navigator.share({ files: arquivos });
+    return true;
+  } catch (erro) {
+    if (erro && erro.name === 'AbortError') return false;
+    throw erro;
+  }
+}
+
+export async function compartilhar(v, redesenhar) {
+  const ja = prontos.get(chaveDe(v));
+  if (ja && podeCompartilhar(ja)) {
+    // Já gerados: abre o compartilhar na hora, ainda dentro do toque.
     try {
-      await navigator.share({ files: ja });
+      if (await abrirCompartilhar(ja)) await registrar(v, redesenhar);
       return;
-    } catch (erro) {
-      if (erro && erro.name === 'AbortError') return;
-    }
+    } catch { /* segue abaixo */ }
   }
   let arquivos;
-  const ok = await tentar(async () => { arquivos = await baixarTodos(pedidos); });
+  const ok = await tentar(async () => { arquivos = await esperar(v); });
   if (!ok || !arquivos) return;
   if (!podeCompartilhar(arquivos)) {
     arquivos.forEach(salvarNoAparelho);
     mostrarErro('Este navegador não compartilha arquivos. Os PDFs foram baixados no aparelho: envie pelo WhatsApp a partir dos Downloads.', 'PDF baixado');
+    await registrar(v, redesenhar);
     return;
   }
   try {
-    await navigator.share({ files: arquivos });
-  } catch (erro) {
-    if (erro && erro.name === 'AbortError') return;
-    // O Android só abre o compartilhar logo depois de um toque; o download pode ter demorado.
+    if (await abrirCompartilhar(arquivos)) await registrar(v, redesenhar);
+  } catch {
+    // O Android só abre o compartilhar logo depois de um toque; a geração pode ter demorado.
     const f = abrirFolha(`<h2 id="tit-pronto" class="folha-titulo">${arquivos.length > 1 ? 'Arquivos prontos' : 'Arquivo pronto'}</h2>
       <p class="folha-texto">${arquivos.map((a) => esc(a.name)).join('<br>')}</p>
       <button type="button" class="btn btn-primario" data-agora>${icone.compartilhar()}Compartilhar</button>
@@ -192,9 +224,9 @@ async function compartilhar(pedidos) {
     f.el.querySelector('[data-agora]').addEventListener('click', async () => {
       f.fechar();
       try {
-        await navigator.share({ files: arquivos });
+        if (await abrirCompartilhar(arquivos)) await registrar(v, redesenhar);
       } catch (e) {
-        if (!e || e.name !== 'AbortError') mostrarErro('Não foi possível abrir o compartilhar: ' + ((e && e.message) || e));
+        mostrarErro('Não foi possível abrir o compartilhar: ' + ((e && e.message) || e));
       }
     });
   }
@@ -209,6 +241,47 @@ function salvarNoAparelho(arquivo) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// ---------- Histórico ----------
+
+/** Tela "Histórico de compartilhamentos" de um documento da OS (via ou certificados). */
+export function telaHistorico({ id, parte, raiz }) {
+  const os = dados.os(id);
+  const documento = parte;
+  const lista = dados.historico(id, documento);
+  const versoes = lista.map((h) => ({
+    osId: id, documento, entrada: h.entrada, imagens: h.imagens || {}, impressao: h.impressao, em: h.em, registrar: false,
+  }));
+  raiz.innerHTML = `<div class="tela">
+    ${cabecalho('Histórico de compartilhamentos', { subtitulo: NOME_DOC[documento] + ' · OS ' + (os ? os.Numero : id) })}
+    <main class="conteudo historico">
+      ${versoes.length ? versoes.map((v, i) => {
+        const titulo = dataHora(v.em);
+        const linhas = documento === 'via'
+          ? linha(ICONE_DOC, 'OS ' + v.entrada.os.Numero, 'PDF', `data-abrir="${i}"`)
+          : v.entrada.certificados.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="${i}" data-item="${esc(x.itemId)}"`)).join('');
+        const n = documento === 'via' ? 1 : v.entrada.certificados.length;
+        return `<section aria-labelledby="hist-${i}" class="secao-lista">
+          <h2 id="hist-${i}" class="secao-titulo">${esc(titulo)}</h2>
+          <div class="cartao arq-cartao">
+            ${linhas}
+            <button type="button" class="btn-peq btn-compartilhar" data-compartilhar="${i}">${icone.compartilhar()}${n > 1 ? `Compartilhar os ${n} certificados` : 'Compartilhar'}</button>
+          </div>
+        </section>`;
+      }).join('') : '<p class="vazio">Nenhum compartilhamento.</p>'}
+    </main>
+  </div>`;
+  raiz.querySelectorAll('[data-compartilhar]').forEach((b) => {
+    const v = versoes[Number(b.dataset.compartilhar)];
+    preparar(v);
+    b.addEventListener('click', () => compartilhar(v));
+  });
+  raiz.querySelectorAll('[data-abrir]').forEach((b) => {
+    b.addEventListener('click', () => abrir(versoes[Number(b.dataset.abrir)], b.dataset.item || ''));
+  });
+  document.title = 'Histórico · OS ' + (os ? os.Numero : id);
+  return { pai: 'os/' + id };
 }
 
 // ---------- Visualizador de PDF (pdf.js, carregado só na primeira vez) ----------
@@ -228,23 +301,43 @@ function carregarPdfjs() {
   return pdfjs;
 }
 
-/** Abre o PDF numa tela por cima do app (o PDF vem do backend; não depende de login no Google Drive). */
-async function abrir(id, qual, itemId) {
+/** Título do visualizador: "OS 1950" ou "Certificado Autoclave OS 1950". */
+function tituloVisualizador(v, itemId) {
+  if (v.documento === 'via') return 'OS ' + v.entrada.os.Numero;
+  const x = v.entrada.certificados.find((cc) => cc.itemId === itemId) || v.entrada.certificados[0];
+  return 'Certificado ' + x.tipo + ' OS ' + x.numero;
+}
+
+/**
+ * Abre o PDF numa tela por cima do app, sem baixar nem imprimir: só o compartilhar (do documento inteiro).
+ * Na via, mostra a OS; nos certificados, só o do equipamento tocado.
+ */
+async function abrir(v, itemId, redesenhar) {
   let arquivo;
   let lib;
   const ok = await tentar(async () => {
-    [lib, [arquivo]] = await Promise.all([carregarPdfjs(), baixarTodos([{ id, qual, itemId }])]);
+    mostrarCarregando();
+    try {
+      const unico = v.documento === 'via' ? null : gerarDocumento(v.documento, v.entrada, v.imagens, { em: v.em, soItem: itemId });
+      let arquivos;
+      [lib, arquivos] = await Promise.all([carregarPdfjs(), unico || gerar(v)]);
+      [arquivo] = arquivos;
+    } finally {
+      esconderCarregando();
+    }
   });
   if (!ok || !arquivo) return;
 
+  const titulo = tituloVisualizador(v, itemId);
+  const versao = v.em ? 'Versão de ' + dataHora(v.em) : 'Versão atual';
   const tela = document.createElement('div');
   tela.className = 'visualizador';
   tela.setAttribute('role', 'dialog');
   tela.setAttribute('aria-modal', 'true');
-  tela.setAttribute('aria-label', arquivo.name);
+  tela.setAttribute('aria-label', titulo);
   tela.innerHTML = `<header class="vis-cab">
       <button type="button" class="btn-voltar" data-fechar aria-label="Fechar">${icone.voltar()}</button>
-      <span class="vis-titulo">${esc(arquivo.name.replace(/\.pdf$/i, ''))}</span>
+      <div class="vis-titulos"><span class="vis-titulo">${esc(titulo)}</span><span class="vis-sub">${esc(versao)}</span></div>
       <button type="button" class="btn-voltar" data-comp aria-label="Compartilhar">${icone.compartilhar()}</button>
     </header>
     <div class="vis-paginas"><div class="vis-carregando" aria-hidden="true"></div></div>`;
@@ -262,7 +355,7 @@ async function abrir(id, qual, itemId) {
   soltar = registrarPopup(fechar);
   window.addEventListener('hashchange', fechar);
   tela.querySelector('[data-fechar]').addEventListener('click', fechar);
-  tela.querySelector('[data-comp]').addEventListener('click', () => compartilhar([{ id, qual, itemId }]));
+  tela.querySelector('[data-comp]').addEventListener('click', () => compartilhar(v, redesenhar && (() => { fechar(); redesenhar(); })));
   tela.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
   document.getElementById('app').appendChild(tela);
   tela.querySelector('[data-fechar]').focus({ preventScroll: true });
@@ -296,3 +389,4 @@ async function abrir(id, qual, itemId) {
     if (tela.isConnected) area.innerHTML = '<p class="vazio">Não foi possível mostrar o PDF. Use Compartilhar para abrir em outro app.</p>';
   }
 }
+

@@ -1,0 +1,240 @@
+// Testes no emulador do Firestore: regras de segurança e ações do app (gravação conjunta, validades,
+// estatísticas, listas, sem internet). Rodam pelo npm test, que liga o emulador (firebase emulators:exec).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  initializeTestEnvironment, assertFails, assertSucceeds,
+} from '@firebase/rules-unit-testing';
+import {
+  doc, setDoc, getDoc, writeBatch, disableNetwork, enableNetwork, waitForPendingWrites, getDocs, collection,
+} from 'firebase/firestore';
+import * as dados from '../js/dados.js';
+import { executar } from '../js/acoes.js';
+
+const comEmulador = !!process.env.FIRESTORE_EMULATOR_HOST;
+const opcoes = { skip: comEmulador ? false : 'sem o emulador (rode npm test)' };
+const PAI = 'uid-pai';
+let env;
+let db;
+
+const regras = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8')
+  .replace('UID_DO_PAI', PAI).replace('UID_DO_JOAO', 'uid-joao');
+
+before(async () => {
+  if (!comEmulador) return;
+  env = await initializeTestEnvironment({ projectId: 'demo-mambelli', firestore: { rules: regras } });
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore();
+    await setDoc(doc(d, 'config/contador'), { ultimaOS: 1949 });
+    await setDoc(doc(d, 'config/perfil'), { nome: 'MAMBELLI ODONTEC', responsavel: 'TÉCNICO', cnpj: '00.000.000/0001-00', diasAlerta: 30 });
+    await setDoc(doc(d, 'tipos/t1'), { Nome: 'Autoclave', GeraCertificado: true, TextoModelo: 'Certifico. OS [OS].' });
+    await setDoc(doc(d, 'tipos/t2'), { Nome: 'Compressor', GeraCertificado: true, TextoModelo: 'Compressor. OS [OS].' });
+    await setDoc(doc(d, 'procedimentos/k1'), { Nome: 'Laudo', Tipo: 'Autoclave', Unidade: 'vez', ValorPadrao: 380, ValidadePadraoMeses: '12', GarantiaPadraoMeses: '0', Ativo: 'TRUE' });
+    await setDoc(doc(d, 'procedimentos/k2'), { Nome: 'Deslocamento', Tipo: '', Unidade: 'km', ValorPadrao: 2, ValidadePadraoMeses: '0', GarantiaPadraoMeses: '0', Ativo: 'TRUE' });
+  });
+  db = env.authenticatedContext(PAI).firestore();
+  await dados.iniciar(db);
+});
+
+after(async () => { if (env) await env.cleanup(); });
+
+const osNova = (clienteId, equipId, mais = {}) => ({
+  ClienteID: clienteId, Tipos: ['Manutenção preventiva'], DataExpedicao: '2026-12-10', Desconto: '', FormaPagamento: '', Paga: false,
+  QuemAcompanhou: '', Observacoes: '',
+  itens: equipId ? [{
+    EquipamentoID: equipId, Data: '2026-12-08', Texto: 'CERTIFICO. OS [OS].', Assinado: true, DefeitoRelatado: '', Observacao: '',
+    ValorCustomizado: '', procedimentos: [{ ProcedimentoID: 'k1', Nome: 'Laudo', Quantidade: 1, ValorUnitario: 380, GarantiaMeses: 0, ValidadeMeses: 12 }],
+  }] : [],
+  gerais: [{ ProcedimentoID: 'k2', Nome: 'Deslocamento', Quantidade: 10, Unidade: 'km', ValorUnitario: 2, GarantiaMeses: 0 }],
+  ...mais,
+});
+
+test('regras: conta não autorizada não lê nem grava', opcoes, async () => {
+  const estranho = env.authenticatedContext('uid-outro').firestore();
+  await assertFails(getDoc(doc(estranho, 'config/perfil')));
+  await assertFails(setDoc(doc(estranho, 'clientes/x'), { Nome: 'x' }));
+  const anonimo = env.unauthenticatedContext().firestore();
+  await assertFails(getDoc(doc(anonimo, 'tipos/t1')));
+  await assertSucceeds(getDoc(doc(db, 'config/perfil')));
+});
+
+test('regras: o contador só anda de um em um, junto com a OS', opcoes, async () => {
+  await assertFails(setDoc(doc(db, 'config/contador'), { ultimaOS: 5000 }));
+  const lote = writeBatch(db);
+  lote.set(doc(db, 'os/1960'), { numero: 1960 });
+  lote.set(doc(db, 'config/contador'), { ultimaOS: 1960 });
+  await assertFails(lote.commit());
+  await assertFails(setDoc(doc(db, 'os/1950'), { numero: 1950 }));
+  await assertFails(setDoc(doc(db, 'imagens/abc'), { a: 1 }).then(() => setDoc(doc(db, 'imagens/abc'), { a: 2 })));
+});
+
+let ids = {};
+
+test('cadastro de cliente e equipamento', opcoes, async () => {
+  const c = await executar('salvarCliente', { cliente: { Nome: 'CLÍNICA SORRISO', CNPJ: '12.345.678/0001-90', Pagamento: 'Pix' } });
+  const e = await executar('salvarEquipamento', { equipamento: { ClienteID: c.id, Tipo: 'Autoclave', Marca: 'CRISTOFOLI', Modelo: 'VITALE 12' } });
+  const e2 = await executar('salvarEquipamento', { equipamento: { ClienteID: c.id, Tipo: 'compressor', Marca: 'SCHULZ' } });
+  ids = { cliente: c.id, equip: e.id, equip2: e2.id };
+  const cli = (await getDoc(doc(db, 'clientes', c.id))).data();
+  assert.equal(cli.nEquipamentos, 2);
+  assert.equal(cli.proximoVencimento, '9999-12-31');
+  assert.ok(cli.busca.includes('sorr') && cli.busca.includes('123'));
+  assert.equal((await getDoc(doc(db, 'equipamentos', e2.id))).data().Tipo, 'Compressor');
+});
+
+test('abrir, concluir, pagar, reabrir e excluir a OS: validades e estatísticas acompanham', opcoes, async () => {
+  const r = await executar('abrirOS', { os: osNova(ids.cliente, ids.equip) });
+  assert.equal(r.id, '1950');
+  assert.equal(dados.proximaOS(), 1951);
+  let os = (await getDoc(doc(db, 'os/1950'))).data();
+  assert.equal(os.Total, 400);
+  assert.equal(os.pg, 'pendente');
+  assert.equal(os.itens[0].Texto, 'CERTIFICO. OS 1950.');
+  assert.deepEqual(os.equipamentoIds, [ids.equip]);
+  let e = (await getDoc(doc(db, 'equipamentos', ids.equip))).data();
+  assert.equal(e.validaAte, '', 'OS aberta não renova a validade');
+
+  await executar('concluirOS', { id: '1950' });
+  e = (await getDoc(doc(db, 'equipamentos', ids.equip))).data();
+  assert.equal(e.validaAte, '31/12/2027');
+  let cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();
+  assert.equal(cli.nOS, 1);
+  assert.deepEqual(cli.validades, { [ids.equip]: '31/12/2027' });
+  assert.equal(cli.proximoVencimento, '2027-12-31');
+  let est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.equal(est.total, 1);
+  assert.equal(est.faturado, 40000);
+  assert.equal(est.aReceber, 40000);
+  assert.equal(est.porProc.Laudo, 1);
+
+  await executar('marcarPagaOS', { id: '1950', paga: true, forma: 'Pix' });
+  est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.equal(est.aReceber, 0);
+  assert.equal(est.faturado, 40000);
+  assert.equal((await getDoc(doc(db, 'os/1950'))).data().pg, 'paga');
+
+  await executar('reabrirOS', { id: '1950' });
+  est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.equal(est.total, 0);
+  assert.equal(est.faturado, 0);
+  e = (await getDoc(doc(db, 'equipamentos', ids.equip))).data();
+  assert.equal(e.validaAte, '');
+  cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();
+  assert.equal(cli.proximoVencimento, '9999-12-31');
+
+  // Editar a OS reaberta: troca o equipamento.
+  const edit = osNova(ids.cliente, ids.equip2, { ID: '1950' });
+  edit.itens[0].procedimentos[0] = { ProcedimentoID: '', Nome: 'Revisão', Quantidade: 1, ValorUnitario: 100, GarantiaMeses: 0, ValidadeMeses: 6 };
+  await executar('salvarOS', { os: edit });
+  os = (await getDoc(doc(db, 'os/1950'))).data();
+  assert.deepEqual(os.equipamentoIds, [ids.equip2]);
+  await executar('concluirOS', { id: '1950' });
+  assert.equal((await getDoc(doc(db, 'equipamentos', ids.equip))).data().servicos[1950], undefined);
+  assert.equal((await getDoc(doc(db, 'equipamentos', ids.equip2))).data().validaAte, '30/06/2027');
+  cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();
+  assert.deepEqual(cli.validades, { [ids.equip2]: '30/06/2027' });
+
+  await executar('excluirOS', { id: '1950' });
+  cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();
+  assert.equal(cli.nOS, 0);
+  assert.deepEqual(cli.validades, {});
+  est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.equal(est.total, 0);
+  await executar('restaurarOS', { id: '1950' });
+  est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.equal(est.total, 1);
+  assert.equal(est.porEquip.Compressor, 1);
+  assert.equal(est.porEquip.Autoclave, 0);
+});
+
+test('sem internet: a OS nova recebe o número seguinte e sobe quando a conexão volta', opcoes, async () => {
+  await disableNetwork(db);
+  dados.definirConexao(false);
+  try {
+    const r1 = await executar('abrirOS', { os: osNova(ids.cliente, ids.equip) });
+    const r2 = await executar('abrirOS', { os: osNova(ids.cliente, null) });
+    assert.equal(r1.id, '1951');
+    assert.equal(r2.id, '1952');
+    assert.equal(dados.os('1952').ClienteNome, 'CLÍNICA SORRISO');
+  } finally {
+    await enableNetwork(db);
+    dados.definirConexao(true);
+  }
+  await waitForPendingWrites(db);
+  const servidor = env.authenticatedContext(PAI).firestore();
+  assert.equal((await getDoc(doc(servidor, 'config/contador'))).data().ultimaOS, 1952);
+  assert.ok((await getDoc(doc(servidor, 'os/1952'))).exists());
+});
+
+test('listas: páginas, busca pelo começo da palavra e resumo contado no servidor', opcoes, async () => {
+  const lista = dados.listaOS({ busca: 'sorr', situacao: [], pagamento: [], tipo: [], ano: [], mes: [] });
+  await dados.maisOS(lista);
+  assert.deepEqual(dados.itensOS(lista).map((o) => o.ID), ['1952', '1951', '1950']);
+  assert.equal(lista.fim, true);
+  const resumo = await dados.resumoOS(lista.filtros);
+  assert.deepEqual(resumo, { abertas: 2, pendentes: 3, concluidas: 1 });
+  const soConcluidas = await dados.resumoOS({ ...lista.filtros, situacao: ['Concluída'] });
+  assert.deepEqual(soConcluidas, { abertas: 0, pendentes: 1, concluidas: 1 });
+  const nada = dados.listaOS({ busca: 'xyz', situacao: [], pagamento: [], tipo: [], ano: [], mes: [] });
+  await dados.maisOS(nada);
+  assert.equal(nada.itens.length, 0);
+  const comTipo = dados.listaOS({ busca: 'cli sorr', situacao: [], pagamento: [], tipo: ['Cortesia'], ano: [2026], mes: [12] });
+  await dados.maisOS(comTipo);
+  assert.equal(comTipo.itens.length, 0);
+  assert.equal(await dados.resumoOS(comTipo.filtros), null, 'busca + tipo é filtrada no aparelho: sem contagem');
+  const clientes = dados.listaClientes('123');
+  await dados.maisClientes(clientes);
+  assert.deepEqual(dados.itensClientes(clientes).map((c) => c.Nome), ['CLÍNICA SORRISO']);
+});
+
+test('excluir o cliente com equipamentos e OS, e restaurar', opcoes, async () => {
+  await executar('excluirCliente', { id: ids.cliente, equipamentos: true, os: true });
+  let cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();
+  assert.equal(cli.excluido, true);
+  assert.deepEqual(cli.excluidosJunto, { equipamentos: 2, os: 3 });
+  assert.equal(cli.nEquipamentos, 0);
+  let est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.equal(est.total, 0);
+  const excl = await getDocs(collection(db, 'os'));
+  assert.ok(excl.docs.every((d) => d.data().excluido));
+  await executar('restaurarCliente', { id: ids.cliente });
+  cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();
+  assert.equal(cli.excluido, false);
+  assert.equal(cli.nEquipamentos, 2);
+  assert.equal(cli.nOS, 3);
+  assert.deepEqual(cli.validades, { [ids.equip2]: '30/06/2027' });
+  est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.equal(est.total, 1);
+});
+
+test('compartilhamento: foto e aviso; versões de imagem só são criadas', opcoes, async () => {
+  const r = await executar('registrarCompartilhamento', {
+    id: '1950', documento: 'certificados', impressao: 'abc', entrada: { x: 1 }, imagens: { logo: 'h1' },
+  });
+  const os = (await getDoc(doc(db, 'os/1950'))).data();
+  assert.equal(os.compartilhado.certificados.impressao, 'abc');
+  assert.equal(os.compartilhado.certificados.em, r.em);
+  const hist = await dados.carregarHistorico('1950', 'certificados');
+  assert.equal(hist.length, 1);
+  assert.deepEqual(hist[0].entrada, { x: 1 });
+  const h = await executar('enviarImagem', { qual: 'logo', base64: 'iVBORw0KGgo=', tipo: 'image/png' });
+  const h2 = await executar('enviarImagem', { qual: 'logo', base64: 'iVBORw0KGgo=', tipo: 'image/png' });
+  assert.equal(h.hash, h2.hash);
+  assert.equal((await getDoc(doc(db, 'config/perfil'))).data().logo, h.hash);
+});
+
+test('tipos: renomear ou excluir só sem equipamentos', opcoes, async () => {
+  await assert.rejects(executar('excluirTipo', { nome: 'Autoclave' }), /sem equipamentos/);
+  await executar('salvarTipo', { tipo: { Nome: 'Fotopolimerizador', GeraCertificado: false, TextoModelo: '' } });
+  await executar('salvarProcedimento', { procedimento: { Nome: 'Troca de LED', Tipo: 'Fotopolimerizador' } });
+  await new Promise((ok) => setTimeout(ok, 300));
+  await executar('salvarTipo', { tipo: { NomeOriginal: 'Fotopolimerizador', Nome: 'Fotopolimerizador LED', GeraCertificado: false } });
+  await new Promise((ok) => setTimeout(ok, 300));
+  assert.equal(dados.procedimentosDoTipo('Fotopolimerizador LED').length, 1);
+  await executar('excluirTipo', { nome: 'Fotopolimerizador LED' });
+  await new Promise((ok) => setTimeout(ok, 300));
+  assert.equal(dados.tipo('Fotopolimerizador LED'), null);
+  assert.equal(dados.procedimentos().some((p) => p.Nome === 'Troca de LED'), false);
+});

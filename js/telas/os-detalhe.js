@@ -1,15 +1,15 @@
 /** Tela 24. OS: situação, pagamento, equipamentos, procedimentos, valores, arquivos e ações. */
 import * as dados from '../dados.js';
+import { executar } from '../acoes.js';
 import { tentar, ir } from '../app.js';
 import { esc, icone, chip, cabecalho, aviso, pegarAviso, abrirFolha, avisarNaProxima, mostrarErro } from '../ui.js';
-import { paramsVia, paramsCertificados } from '../gerar-pdf.js';
 import {
   nomeEquipamento, textoIdentificacao, valorItem, lerData, formatarData, validaAteMesAno, valorProcedimento, textoQuantidade, formatarReais,
   totaisOS, pagamentoOS, tiposDaOS, temCustomizado, numero, semValor, listaSeparada,
   lerGarantia, fimGarantia, textoMeses,
 } from '../regras.js';
 import { redesenharMantendo } from './comum.js';
-import { secaoArquivos, ligarArquivos, esquecerArquivos } from './arquivos.js';
+import { secaoArquivos, ligarArquivos } from './arquivos.js';
 import { selosOS } from './os-lista.js';
 
 const reais = (n) => formatarReais(n || 0);
@@ -81,7 +81,7 @@ export function confirmarExcluirOS(os, depois) {
   f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
   f.el.querySelector('[data-sim]').addEventListener('click', async () => {
     f.fechar();
-    const ok = await tentar(() => dados.executar('excluirOS', { id: os.ID }));
+    const ok = await tentar(() => executar('excluirOS', { id: os.ID }));
     if (ok) {
       avisarNaProxima('OS ' + os.Numero + ' excluída.');
       depois();
@@ -174,7 +174,7 @@ export function telaOS({ id, raiz }) {
       </main>
     </div>`;
 
-    ligarArquivos(raiz, { via: gerarVia, certificados: gerarCertificados });
+    ligarArquivos(raiz, c, () => redesenharMantendo(raiz, desenhar));
     const on = (sel, fn) => { const el = raiz.querySelector(sel); if (el) el.addEventListener('click', fn); };
     on('[data-concluir]', () => confirmarConcluir(c));
     on('[data-reabrir]', () => confirmarReabrir(os));
@@ -183,26 +183,13 @@ export function telaOS({ id, raiz }) {
     on('[data-excluir]', () => confirmarExcluirOS(os, () => ir('os', { substituir: true })));
   }
 
-  /** Executa a ação e redesenha. montar(): parâmetros gerados na hora (ex.: os PDFs), em vez de params. */
-  async function acao(nome, params, montar = null) {
+  /** Executa a ação e redesenha. */
+  async function acao(nome, params) {
     let r;
-    const ok = await tentar(async () => {
-      r = await dados.executar(nome, montar ? await montar() : params);
-    });
+    const ok = await tentar(async () => { r = await executar(nome, params); });
     if (!ok) return null;
-    if (r && r.pdfErro) mostrarErro(r.pdfErro, 'PDF não gerado');
     redesenharMantendo(raiz, desenhar);
     return r;
-  }
-
-  function gerarVia() {
-    esquecerArquivos(id);
-    acao('gerarViaOS', null, () => paramsVia(id));
-  }
-
-  function gerarCertificados() {
-    esquecerArquivos(id);
-    acao('gerarCertificadosOS', null, () => paramsCertificados(id));
   }
 
   function confirmarConcluir({ os }) {

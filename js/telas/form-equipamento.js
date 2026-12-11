@@ -1,5 +1,6 @@
 /** Telas 4. Novo equipamento, 4b. Novo equipamento vindo do cliente e 10. Editar equipamento. */
 import * as dados from '../dados.js';
+import { executar } from '../acoes.js';
 import { tentar, ir, voltar } from '../app.js';
 import { esc, icone, cabecalho, chip, abrirFolha, mostrarErro, avisarNaProxima, foto } from '../ui.js';
 import { lerIdentificacao, gravarIdentificacao, nomeEquipamento, lerTensao, gravarTensao, maiusculas } from '../regras.js';
@@ -187,15 +188,15 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
       FabricacaoMes: ano ? estado.fabMes : '',
     };
     if (editando) equipamento.ID = id;
-    const antes = new Set(dados.todosEquipamentos().map((e) => e.ID));
-    const ok = await tentar(() => dados.executar('salvarEquipamento', { equipamento }));
+    let r;
+    const ok = await tentar(async () => { r = await executar('salvarEquipamento', { equipamento }); });
     if (!ok) return;
     if (editando) {
       avisarNaProxima('Alterações salvas.');
       ir('equipamento/' + id, { substituir: true });
       return;
     }
-    const novo = dados.todosEquipamentos().find((e) => !antes.has(e.ID));
+    const novo = r && r.id ? dados.equipamento(r.id) : null;
     if (daOS && novo) {
       // Veio da "Abrir OS": o equipamento novo entra na OS e a tela dele já abre.
       adicionarEquipamentoNaOS(novo.ID);
@@ -213,7 +214,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
     f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
     f.el.querySelector('[data-sim]').addEventListener('click', async () => {
       f.fechar();
-      const ok = await tentar(() => dados.executar('excluirEquipamento', { id }));
+      const ok = await tentar(() => executar('excluirEquipamento', { id }));
       if (ok) {
         avisarNaProxima('Equipamento excluído. Para desfazer, use a lixeira de equipamentos.');
         ir('cliente/' + original.ClienteID, { substituir: true });

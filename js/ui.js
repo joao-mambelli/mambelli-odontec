@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 93;
+export const VERSAO_APP = 94;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -149,15 +149,26 @@ function pararDeVigiar() {
 // ---------- Barra de status do Android (theme-color) ----------
 // A barra de notificações usa a cor do theme-color (a do cabeçalho). Quando um fundo escuro cobre a tela,
 // ela recebe a mesma cor que o cabeçalho tem por baixo desse fundo, para escurecer junto.
+// Sem internet, a barra usa a cor da faixa de aviso (#FDF1E0) e escurece a partir dela (#7E7E74 com o "Carregando").
 const COR_CABECALHO = [0xD1, 0xED, 0xE9];
+const COR_SEM_INTERNET = [0xFD, 0xF1, 0xE0];
 const COR_ESCURO = [22, 32, 28]; // mesma cor de --fundo-carregando
 const OPACIDADE_ESCURO = 0.55;
 let corBarraAtual = '';
+let corBase = COR_CABECALHO;
+let fracaoAtual = 0;
+
+/** Com a faixa de sem internet na tela, a barra de notificações acompanha a cor dela. */
+export function definirBarraSemInternet(sem) {
+  corBase = sem ? COR_SEM_INTERNET : COR_CABECALHO;
+  escurecerBarraStatus(fracaoAtual);
+}
 
 /** fracao: 0 (cor normal) a 1 (igual ao fundo do "Carregando"). */
 export function escurecerBarraStatus(fracao) {
-  const a = Math.max(0, Math.min(1, Number(fracao) || 0)) * OPACIDADE_ESCURO;
-  const cor = '#' + COR_CABECALHO.map((c, i) => Math.round(c * (1 - a) + COR_ESCURO[i] * a).toString(16).padStart(2, '0')).join('').toUpperCase();
+  fracaoAtual = Math.max(0, Math.min(1, Number(fracao) || 0));
+  const a = fracaoAtual * OPACIDADE_ESCURO;
+  const cor = '#' + corBase.map((c, i) => Math.round(c * (1 - a) + COR_ESCURO[i] * a).toString(16).padStart(2, '0')).join('').toUpperCase();
   if (cor === corBarraAtual) return;
   corBarraAtual = cor;
   const meta = document.querySelector('meta[name="theme-color"]');

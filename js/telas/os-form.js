@@ -14,6 +14,7 @@
  * por equipamento pode ter validade: com um na lista, a validade dos outros fica travada em Sem validade.
  */
 import * as dados from '../dados.js';
+import { executar } from '../acoes.js';
 import { tentar, ir, voltar } from '../app.js';
 import { esc, icone, cabecalho, chip, abrirFolha, mostrarErro, avisarNaProxima, foto } from '../ui.js';
 import {
@@ -267,8 +268,10 @@ export function telaFormOS({ raiz }) {
     </div>`;
 
     const sel = raiz.querySelector('#cliente');
-    if (sel) sel.addEventListener('change', () => {
+    if (sel) sel.addEventListener('change', async () => {
       r.ClienteID = sel.value;
+      // Equipamentos e OS do cliente (para a lista de equipamentos e o texto do último certificado).
+      if (r.ClienteID) await tentar(() => dados.carregarCliente(r.ClienteID));
       redesenhar();
     });
     raiz.querySelector('#expedicao').addEventListener('change', (ev) => { r.DataExpedicao = ev.target.value; });
@@ -363,9 +366,9 @@ export function telaFormOS({ raiz }) {
     const ok = await tentar(async () => {
       if (editando) {
         os.ID = r.chave;
-        resp = await dados.executar('salvarOS', { os });
+        resp = await executar('salvarOS', { os });
       } else {
-        resp = await dados.executar('abrirOS', { os });
+        resp = await executar('abrirOS', { os });
       }
     });
     if (!ok) return;

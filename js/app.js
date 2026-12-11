@@ -1,15 +1,17 @@
 /**
- * Início do app: rotas (pelo endereço, #/...), primeiro acesso com a chave e carga dos dados.
+ * Início do app: rotas (pelo endereço, #/...), login com o Google e leitura dos dados de cada tela.
  */
 import * as dados from './dados.js';
-import { chaveGuardada, ErroApi } from './api.js';
+import { aoErroTardio } from './acoes.js';
+import { db, entrar, sair, aoMudarUsuario } from './banco.js';
 import {
-  esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar, escurecerBarraStatus,
+  esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar,
+  escurecerBarraStatus, definirBarraSemInternet, mostrarCarregando, esconderCarregando,
 } from './ui.js';
 import { mascaraReais } from './regras.js';
 import { ligarTeclado } from './teclado.js';
 import { ligarTecladoValor } from './teclado-valor.js';
-import { telaChave } from './telas/chave.js';
+import { telaEntrar } from './telas/entrar.js';
 import { telaEquipamento } from './telas/equipamento.js';
 import { telaFormEquipamento } from './telas/form-equipamento.js';
 import { telaClientes, telaClientesExcluidos, zerarClientes } from './telas/clientes.js';
@@ -22,6 +24,7 @@ import {
 import { telaOrdens, telaOSExcluidas, zerarOrdens } from './telas/os-lista.js';
 import { telaNovaOS, telaEditarOS, telaFormOS, telaItemOS, telaProcOS } from './telas/os-form.js';
 import { telaOS } from './telas/os-detalhe.js';
+import { telaHistorico } from './telas/arquivos.js';
 
 const ROTAS = [
   [/^equipamento\/(\w+)$/, telaEquipamento],
@@ -42,6 +45,7 @@ const ROTAS = [
   [/^os\/form\/proc\/(geral|item)$/, telaProcOS],
   [/^os\/(\w+)$/, telaOS],
   [/^os\/(\w+)\/editar$/, telaEditarOS],
+  [/^os\/(\w+)\/historico\/(via|certificados)$/, telaHistorico],
   [/^ajustes$/, telaAjustes],
   [/^ajustes\/procedimentos$/, telaAjustesProcedimentos],
   [/^ajustes\/perfil$/, telaAjustesPerfil],
@@ -51,7 +55,8 @@ const ROTAS = [
 ];
 
 const raiz = () => document.getElementById('tela');
-let semInternet = false;
+// Usuário logado com acesso aos dados (as escutas da configuração responderam).
+let pronto = false;
 
 function rotaAtual() {
   const h = location.hash.replace(/^#\/?/, '');
@@ -116,7 +121,7 @@ function zerarAba(indice) {
 function renderizarEm(caminho, busca, el) {
   for (const [padrao, tela] of ROTAS) {
     const m = caminho.match(padrao);
-    if (m) return tela({ id: m[1], busca, raiz: el }) || {};
+    if (m) return tela({ id: m[1], parte: m[2], busca, raiz: el }) || {};
   }
   return null;
 }
@@ -275,37 +280,66 @@ function animarAbas(velha, nova, direcao, largura, deslocamento) {
   a.oncancel = fim;
 }
 
+/** Texto de um erro para o usuário (o Firestore manda mensagens em inglês). */
+export function textoErro(erro) {
+  if (dados.semAcesso(erro)) return 'Esta conta não tem acesso aos dados.';
+  if (erro && erro.code === 'unavailable') return 'Sem conexão com o servidor. Tente de novo em instantes.';
+  return (erro && erro.message) || String(erro);
+}
+
 /** Executa uma ação com tratamento de erro padrão. Devolve true se deu certo. */
 export async function tentar(fn) {
   try {
     await fn();
     return true;
   } catch (erro) {
-    if (erro instanceof ErroApi && erro.codigo === 'CHAVE') {
-      mostrarTelaChave(erro.message);
-    } else {
-      mostrarErro(erro.message || String(erro));
-    }
+    console.error(erro);
+    mostrarErro(textoErro(erro));
     return false;
   }
 }
 
+/** Faixa de sem internet no topo e a cor da barra de notificações do Android junto com ela. */
 function faixaSemInternet() {
   const faixa = document.getElementById('faixa');
-  if (semInternet && dados.temDados()) {
+  const sem = pronto && !dados.online();
+  if (sem) {
     faixa.hidden = false;
-    faixa.innerHTML = `Sem internet: mostrando os dados de ${esc(dados.dataDoCache())}. Para salvar, conecte-se.
-      <button type="button" data-recarregar>Tentar de novo</button>`;
+    faixa.textContent = 'Sem internet. O que você salvar será enviado quando a conexão voltar.';
   } else {
     faixa.hidden = true;
-    faixa.innerHTML = '';
+    faixa.textContent = '';
   }
+  definirBarraSemInternet(sem);
 }
 
-export function desenhar({ animacao = null, restaurar = false, deslocamento = 0, memoria = null } = {}) {
-  if (!chaveGuardada()) return mostrarTelaChave();
-  if (!dados.temDados()) return;
+let desenhando = 0;
+
+/**
+ * Desenha a tela do endereço atual. Antes, lê os dados que ela mostra (dados.carregarRota); se a leitura
+ * demorar, o "Carregando" cobre a tela.
+ */
+export async function desenhar({ animacao = null, restaurar = false, deslocamento = 0, memoria = null } = {}) {
+  if (!pronto) return;
   const { caminho, busca } = rotaAtual();
+  const minha = ++desenhando;
+  let cobriu = false;
+  const demora = setTimeout(() => { cobriu = true; mostrarCarregando(); }, 250);
+  let falha = null;
+  try {
+    await dados.carregarRota(caminho, busca);
+  } catch (erro) {
+    falha = erro;
+  } finally {
+    clearTimeout(demora);
+    if (cobriu) esconderCarregando();
+  }
+  if (minha !== desenhando) return;
+  if (falha) {
+    console.error(falha);
+    if (dados.semAcesso(falha)) return semAcesso();
+    return telaFalha(textoErro(falha));
+  }
   for (const [padrao, tela] of ROTAS) {
     const m = caminho.match(padrao);
     if (m) {
@@ -318,7 +352,7 @@ export function desenhar({ animacao = null, restaurar = false, deslocamento = 0,
       const devolver = !!memoria || (guardada && guardada.hash === location.hash);
       // Resumo que estava compacto volta compacto (lido por ligarResumoCompacto), para a lista não pular.
       if (devolver && guardada.compacto) el.dataset.manterCompacto = '1';
-      const resultado = tela({ id: m[1], busca, raiz: el }) || {};
+      const resultado = tela({ id: m[1], parte: m[2], busca, raiz: el }) || {};
       delete el.dataset.manterCompacto;
       hashAtual = location.hash;
       const nova = el.querySelector(':scope > .tela');
@@ -343,52 +377,86 @@ export function desenhar({ animacao = null, restaurar = false, deslocamento = 0,
   ir('os', { substituir: true });
 }
 
-function mostrarTelaChave(mensagem = '') {
-  document.getElementById('faixa').hidden = true;
-  telaChave(raiz(), mensagem, async () => {
-    const ok = await carregarDados();
-    // Espera o histórico desfazer a entrada do carregando antes de trocar o endereço.
-    if (ok) depoisDosPopups(() => {
-      history.replaceState({}, '', '#/os');
-      desenhar();
-    });
+// ---------- Login e início ----------
+
+let usuario = null;
+let mensagemEntrar = '';
+
+function mostrarEntrar(contaErrada = '') {
+  pronto = false;
+  faixaSemInternet();
+  telaEntrar(raiz(), {
+    contaErrada,
+    mensagem: mensagemEntrar,
+    aoEntrar: async (trocar) => {
+      mensagemEntrar = '';
+      try {
+        if (trocar) await sair();
+        await entrar({ trocar });
+      } catch (erro) {
+        if (erro && /popup-closed|cancelled-popup/.test(erro.code || '')) return;
+        console.error(erro);
+        mensagemEntrar = erro && erro.code === 'auth/network-request-failed'
+          ? 'Sem internet. Conecte-se para entrar pela primeira vez.'
+          : 'Não foi possível entrar: ' + textoErro(erro);
+        mostrarEntrar();
+      }
+    },
   });
 }
 
-/** Busca os dados no backend. Sem internet, segue com a cópia guardada (se houver). */
-async function carregarDados() {
-  try {
-    await dados.carregar();
-    semInternet = false;
-    return true;
-  } catch (erro) {
-    if (erro instanceof ErroApi && erro.codigo === 'CHAVE') {
-      dados.apagarCache();
-      mostrarTelaChave(erro.message);
-      return false;
-    }
-    if (erro instanceof ErroApi && erro.codigo === 'REDE' && dados.temDados()) {
-      semInternet = true;
-      return true;
-    }
-    telaFalhaCarga(erro.message || String(erro));
-    return false;
-  }
+/** A conta logada não está nas regras do Firestore. */
+function semAcesso() {
+  dados.zerar();
+  mostrarEntrar(usuario && usuario.email ? usuario.email : 'usada');
 }
 
-function telaFalhaCarga(texto) {
+function telaFalha(texto) {
   raiz().innerHTML = `<div class="tela tela-centro">
     <h1 class="titulo-centro">Não foi possível carregar</h1>
     <p class="texto-centro">${esc(texto)}</p>
     <button type="button" class="btn btn-primario" data-tentar>Tentar de novo</button>
   </div>`;
-  raiz().querySelector('[data-tentar]').addEventListener('click', iniciar);
+  raiz().querySelector('[data-tentar]').addEventListener('click', () => (pronto ? desenhar() : comecar()));
 }
 
-async function iniciar() {
-  if (!chaveGuardada()) return mostrarTelaChave();
-  if (dados.carregarDoCache()) desenhar();
-  if (await carregarDados()) desenhar();
+/** Liga as escutas da configuração (com a cópia do aparelho, responde mesmo sem internet) e desenha. */
+async function comecar() {
+  try {
+    await dados.iniciar(db, (erro) => { if (dados.semAcesso(erro)) semAcesso(); });
+  } catch (erro) {
+    if (dados.semAcesso(erro)) return semAcesso();
+    console.error(erro);
+    return telaFalha(textoErro(erro));
+  }
+  pronto = true;
+  faixaSemInternet();
+  desenhar();
+}
+
+/** Puxar para recarregar: as listas leem de novo e a tela atual também. */
+async function carregarDados() {
+  dados.marcarParaReler();
+  await desenhar({ restaurar: true });
+  return true;
+}
+
+function iniciar() {
+  aoMudarUsuario((u) => {
+    const mesmo = usuario && u && usuario.uid === u.uid;
+    usuario = u;
+    if (mesmo) return;
+    dados.zerar();
+    if (!u) return mostrarEntrar();
+    comecar();
+  });
+  aoErroTardio((erro) => mostrarErro('Uma alteração feita sem internet não foi aceita pelo servidor e foi desfeita: ' + textoErro(erro)));
+  const conexao = () => {
+    dados.definirConexao(navigator.onLine);
+    faixaSemInternet();
+  };
+  window.addEventListener('online', conexao);
+  window.addEventListener('offline', conexao);
 }
 
 // Links internos (#/...) passam pelo histórico do app; o botão voltar do cabeçalho usa a tela-mãe.
@@ -398,11 +466,6 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     if (temAlteracoes()) perguntarDescarte();
     else voltar(raiz().dataset.pai);
-    return;
-  }
-  if (e.target.closest('[data-recarregar]')) {
-    e.preventDefault();
-    carregarDados().then(desenhar);
     return;
   }
   const link = e.target.closest('a[href^="#/"]');
@@ -565,7 +628,7 @@ document.addEventListener('contextmenu', (e) => {
     ind.classList.add('recarregando');
     fundo.classList.add('recarregando'); // o "Carregando" assume com o mesmo fundo
     try {
-      if (await carregarDados()) desenhar();
+      await carregarDados();
     } finally {
       preso = false;
       posicionar(0, false); // volta escondido para o topo, sem animar

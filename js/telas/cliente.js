@@ -1,5 +1,6 @@
 /** Telas 7. Cliente e 12. Equipamentos excluídos do cliente. */
 import * as dados from '../dados.js';
+import { executar } from '../acoes.js';
 import { tentar } from '../app.js';
 import { esc, icone, cabecalho, aviso, pegarAviso } from '../ui.js';
 import { telefoneInternacional, lerData, nomeEquipamento, textoIdentificacao, listaSeparada } from '../regras.js';
@@ -140,7 +141,7 @@ export function telaEquipamentosExcluidos({ id, raiz }) {
       </main>
     </div>`;
     raiz.querySelectorAll('[data-restaurar]').forEach((b) => b.addEventListener('click', async () => {
-      const ok = await tentar(() => dados.executar('restaurarEquipamento', { id: b.dataset.restaurar }));
+      const ok = await tentar(() => executar('restaurarEquipamento', { id: b.dataset.restaurar }));
       if (ok) {
         avisoTexto = 'Equipamento restaurado.';
         redesenharMantendo(raiz, desenhar);

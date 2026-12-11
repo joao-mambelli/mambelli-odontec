@@ -1,0 +1,523 @@
+/**
+ * Regras de gravação (sem tela e sem rede): as validações que eram do backend do Apps Script e os campos
+ * derivados guardados nos documentos do Firestore (busca, validade dos equipamentos e dos clientes,
+ * situação do pagamento, contabilização nas estatísticas). Testadas no Node (testes/modelo.test.mjs).
+ */
+import {
+  normalizar, soDigitos, listaSeparada, formatarData, statusEquipamento, compararServicos, pagamentoOS, semValor,
+  tiposDaOS, numero, lerData,
+} from './regras.js';
+
+export const FORMAS_PAGAMENTO = ['Pix', 'Dinheiro', 'Cheque', 'Boleto', 'Transferência', 'Cartão de débito', 'Cartão de crédito'];
+export const TIPOS_OS = ['Retirada', 'Conserto local', 'Manutenção corretiva', 'Manutenção preventiva', 'Cortesia',
+  'Orçamento', 'Garantia', 'Instrução de uso'];
+export const SITUACAO = { aberta: 'Aberta', concluida: 'Concluída', reaberta: 'Reaberta' };
+const UNIDADES = ['vez', 'km', 'hora'];
+const TENSOES = ['', '127 V', '220 V', 'Bivolt'];
+const CAMPOS_CLIENTE = ['Nome', 'CNPJ', 'WhatsApp', 'Telefone', 'CEP', 'Rua', 'Numero', 'Complemento',
+  'Bairro', 'Cidade', 'UF', 'Pagamento', 'Observacoes'];
+const CAMPOS_EQUIPAMENTO = ['ClienteID', 'Tipo', 'Marca', 'Modelo', 'NumeroSerie', 'Observacoes', 'Tensao',
+  'FabricacaoAno', 'FabricacaoMes'];
+/** Sem validade nenhuma: vai para o fim da lista de clientes (ordenada pelo vencimento mais próximo). */
+export const SEM_VENCIMENTO = '9999-12-31';
+
+// ---------- Ajudantes ----------
+
+const dois = (n) => String(n).padStart(2, '0');
+
+/** 'dd/mm/aaaa hh:mm' da hora do aparelho (o app é usado em São Paulo). */
+export function agora(d = new Date()) {
+  return formatarData(d) + ' ' + dois(d.getHours()) + ':' + dois(d.getMinutes());
+}
+
+export function texto(valor, limite = 500) {
+  const s = valor === undefined || valor === null ? '' : String(valor).trim();
+  if (s.length > limite) throw new Error('Texto longo demais (máximo ' + limite + ' caracteres).');
+  return s;
+}
+
+/** Aceita 'aaaa-mm-dd' (campo de data do celular) ou 'dd/mm/aaaa'. Devolve Date ao meio-dia. */
+export function lerDataEntrada(valor) {
+  const s = String(valor || '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  let ano; let mes; let dia;
+  if (m) { ano = +m[1]; mes = +m[2]; dia = +m[3]; } else {
+    m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!m) throw new Error('Data inválida.');
+    dia = +m[1]; mes = +m[2]; ano = +m[3];
+  }
+  const d = new Date(ano, mes - 1, dia, 12);
+  if (d.getMonth() !== mes - 1 || d.getDate() !== dia || ano < 2000 || ano > 2100) throw new Error('Data inválida.');
+  return d;
+}
+
+/** Último dia do mês (mês da data + meses). Ex.: 15/03/2026 + 12 → 31/03/2027. */
+export function ultimoDiaDoMes(data, meses) {
+  return new Date(data.getFullYear(), data.getMonth() + meses + 1, 0, 12);
+}
+
+/** Mesmo dia N meses depois; se o mês não tem esse dia, o último dia do mês. */
+export function somarMeses(data, meses) {
+  const ultimo = new Date(data.getFullYear(), data.getMonth() + meses + 1, 0, 12).getDate();
+  return new Date(data.getFullYear(), data.getMonth() + meses, Math.min(data.getDate(), ultimo), 12);
+}
+
+/** Aceita número ou texto "1.234,56" / "150,00" / "150". Vazio = sem valor (''). */
+export function lerValor(valor) {
+  if (valor === undefined || valor === null || valor === '') return '';
+  let n = valor;
+  if (typeof valor !== 'number') {
+    const s = String(valor).replace(/[R$\s]/g, '');
+    n = Number(s.indexOf(',') >= 0 ? s.replace(/\./g, '').replace(',', '.') : s);
+  }
+  if (!Number.isFinite(n) || n < 0 || n > 1000000) throw new Error('Valor inválido.');
+  return Math.round(n * 100) / 100;
+}
+
+export const centavos = (reais) => Math.round(numero(reais) * 100);
+
+/** Garantia em meses: 0 (sem garantia) a 60. */
+export function garantiaValida(valor) {
+  const n = Number(valor);
+  if (valor === '' || valor === null || valor === undefined || !Number.isInteger(n) || n < 0 || n > 60) {
+    throw new Error('A garantia deve ser "Sem garantia" ou de 1 a 60 meses.');
+  }
+  return n;
+}
+
+export function mesesValidos(valor) {
+  const n = Number(valor);
+  if (!Number.isInteger(n) || n < 0 || n > 60) throw new Error('Validade deve ser de 0 a 60 meses.');
+  return n;
+}
+
+const vazioZero = (v) => (v === undefined || v === null || v === '' ? 0 : v);
+
+/** Uma ou mais formas separadas por ';'. Devolve no mesmo formato, sem repetições. */
+export function lerForma(valor) {
+  const formas = [];
+  listaSeparada(valor).map((f) => texto(f, 50)).forEach((forma) => {
+    if (!FORMAS_PAGAMENTO.includes(forma)) throw new Error('Forma de pagamento desconhecida: ' + forma);
+    if (!formas.includes(forma)) formas.push(forma);
+  });
+  return formas.join('; ');
+}
+
+/** Identificador curto para itens e procedimentos dentro da OS (estável entre edições). */
+export function novoId(prefixo = '') {
+  return prefixo + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}
+
+// ---------- Busca pelo começo das palavras ----------
+
+/** Começos (a partir de 1 letra) de cada palavra normalizada, até 20 letras por palavra. */
+export function prefixos(textoBusca, minimo = 1) {
+  const saida = new Set();
+  normalizar(textoBusca).split(/[^a-z0-9]+/).filter(Boolean).forEach((p) => {
+    const palavra = p.slice(0, 20);
+    for (let i = minimo; i <= palavra.length; i++) saida.add(palavra.slice(0, i));
+  });
+  return [...saida];
+}
+
+/** Termos digitados na busca (normalizados), o mais longo primeiro (é ele que vai ao servidor). */
+export function termosBusca(digitado) {
+  return normalizar(digitado).split(/[^a-z0-9]+/).filter(Boolean).map((t) => t.slice(0, 20))
+    .sort((a, b) => b.length - a.length);
+}
+
+/** Todos os termos começam alguma das palavras? (o servidor filtra só pelo primeiro) */
+export function casaBusca(lista, termos) {
+  const conjunto = new Set(lista || []);
+  return termos.every((t) => conjunto.has(t));
+}
+
+export function buscaCliente(c) {
+  const cnpj = soDigitos(c.CNPJ);
+  const extras = [];
+  for (let i = 3; i <= cnpj.length; i++) extras.push(cnpj.slice(0, i));
+  return [...new Set([...prefixos(c.Nome), ...extras])];
+}
+
+export function buscaOS(os) {
+  return [...new Set([...prefixos(os.ClienteNome), ...prefixos(String(os.Numero))])];
+}
+
+// ---------- Clientes ----------
+
+/** Confere o cliente enviado pela tela. Devolve só os campos permitidos. */
+export function validarCliente(dados, novo) {
+  if (!dados) throw new Error('Dados do cliente não enviados.');
+  const campos = {};
+  CAMPOS_CLIENTE.forEach((campo) => {
+    if (dados[campo] !== undefined) campos[campo] = texto(dados[campo], campo.indexOf('Observ') === 0 ? 2000 : 500);
+  });
+  if (campos.Pagamento !== undefined) campos.Pagamento = lerForma(campos.Pagamento);
+  if (campos.UF !== undefined) campos.UF = campos.UF.toUpperCase();
+  if ((novo || campos.Nome !== undefined) && !campos.Nome) throw new Error('O nome do cliente é obrigatório.');
+  return campos;
+}
+
+/** Vencimento mais próximo das validades do cliente ('aaaa-mm-dd'), para a ordem da lista. */
+export function proximoVencimento(validades) {
+  const datas = Object.values(validades || {}).map(lerData).filter(Boolean)
+    .map((d) => d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate())).sort();
+  return datas[0] || SEM_VENCIMENTO;
+}
+
+/** Quadradinhos da lista de clientes: quantas validades vencidas e vencendo. */
+export function contarVencimentos(validades, diasAlerta, hoje) {
+  let vencidas = 0;
+  let vencendo = 0;
+  Object.values(validades || {}).forEach((v) => {
+    const s = statusEquipamento([{ item: { ValidaAte: v, Data: v }, os: { Numero: 0 } }], diasAlerta, hoje).codigo;
+    if (s === 'vencida') vencidas += 1;
+    if (s === 'vencendo') vencendo += 1;
+  });
+  return { vencidas, vencendo };
+}
+
+// ---------- Equipamentos ----------
+
+/** Data de fabricação: ano (1950 até o ano que vem) e mês opcional; mês sem ano não vale. */
+export function validarFabricacao(campos, hoje = new Date()) {
+  const ano = campos.FabricacaoAno;
+  const mes = campos.FabricacaoMes;
+  if (ano !== undefined && ano !== '') {
+    const n = Number(ano);
+    if (!Number.isInteger(n) || n < 1950 || n > hoje.getFullYear() + 1) throw new Error('Ano de fabricação inválido.');
+  }
+  if (mes !== undefined && mes !== '') {
+    const n = Number(mes);
+    if (!Number.isInteger(n) || n < 1 || n > 12) throw new Error('Mês de fabricação inválido.');
+    if (ano === undefined || ano === '') throw new Error('Informe o ano de fabricação junto com o mês.');
+    campos.FabricacaoMes = dois(n);
+  }
+}
+
+export function validarEquipamento(dados) {
+  if (!dados) throw new Error('Dados do equipamento não enviados.');
+  const campos = {};
+  CAMPOS_EQUIPAMENTO.forEach((campo) => {
+    if (dados[campo] !== undefined) campos[campo] = texto(dados[campo], campo.indexOf('Observ') === 0 ? 2000 : 500);
+  });
+  if (campos.Tensao !== undefined && !TENSOES.includes(campos.Tensao)) throw new Error('Tensão inválida.');
+  validarFabricacao(campos);
+  return campos;
+}
+
+/**
+ * Serviços do equipamento guardados nele (mapa número da OS → { Data, ValidaAte, concluida, Numero, Origem }),
+ * no formato das regras de status ({ item, os }), do mais recente para o mais antigo.
+ */
+export function servicosDoMapa(mapa, { soConcluidas = true } = {}) {
+  return Object.values(mapa || {})
+    .filter((s) => !soConcluidas || s.concluida)
+    .map((s) => ({
+      item: { Data: s.Data, ValidaAte: s.ValidaAte || '' },
+      os: { Numero: String(s.Numero), Situacao: s.concluida ? SITUACAO.concluida : SITUACAO.aberta, Origem: s.Origem || 'App' },
+    }))
+    .sort(compararServicos);
+}
+
+/** Validade atual do equipamento ('dd/mm/aaaa' ou ''): a do serviço concluído mais recente que tem validade. */
+export function validadeDoMapa(mapa) {
+  const s = statusEquipamento(servicosDoMapa(mapa), 30);
+  return s.renovacao ? s.renovacao.item.ValidaAte : '';
+}
+
+// ---------- Tipos, procedimentos e perfil ----------
+
+export function validarTipo(dados, tiposExistentes) {
+  if (!dados) throw new Error('Dados do tipo não enviados.');
+  const nome = texto(dados.Nome, 60);
+  if (!nome) throw new Error('O nome do tipo é obrigatório.');
+  const gera = dados.GeraCertificado === true;
+  const textoModelo = texto(dados.TextoModelo, 2000);
+  if (gera && !textoModelo) throw new Error('Escreva o texto modelo do certificado.');
+  const original = dados.NomeOriginal ? tiposExistentes.find((t) => t.Nome === dados.NomeOriginal) : null;
+  if (dados.NomeOriginal && !original) throw new Error('Tipo não encontrado: ' + dados.NomeOriginal);
+  if (tiposExistentes.some((t) => t !== original && t.Nome.toLowerCase() === nome.toLowerCase())) {
+    throw new Error('Já existe um tipo com esse nome.');
+  }
+  return { original, campos: { Nome: nome, GeraCertificado: gera, TextoModelo: textoModelo } };
+}
+
+/**
+ * Procedimento do catálogo. Tipo vazio = geral; onde aparece (geral ou o tipo) não muda depois do cadastro.
+ * Validade só vale para procedimentos de equipamento.
+ */
+export function validarProcedimento(dados, { tipos, procedimentos }) {
+  if (!dados) throw new Error('Dados do procedimento não enviados.');
+  const nome = texto(dados.Nome, 120);
+  if (!nome) throw new Error('O nome do procedimento é obrigatório.');
+  const registro = dados.ID ? procedimentos.find((p) => p.ID === dados.ID) : null;
+  if (dados.ID && !registro) throw new Error('Procedimento não encontrado.');
+  let tipo = texto(dados.Tipo, 120);
+  if (registro) tipo = registro.Tipo;
+  if (tipo && !tipos.some((t) => t.Nome === tipo)) throw new Error('Tipo de equipamento desconhecido: ' + tipo);
+  const campos = {
+    Nome: nome,
+    Tipo: tipo,
+    Unidade: UNIDADES.includes(dados.Unidade) ? dados.Unidade : 'vez',
+    ValorPadrao: lerValor(dados.ValorPadrao),
+    DescricaoPadrao: texto(dados.DescricaoPadrao, 500),
+    GarantiaPadraoMeses: String(garantiaValida(vazioZero(dados.GarantiaPadraoMeses))),
+    ValidadePadraoMeses: String(tipo ? mesesValidos(vazioZero(dados.ValidadePadraoMeses)) : 0),
+    Ativo: dados.Ativo === false ? 'FALSE' : 'TRUE',
+  };
+  if (procedimentos.some((p) => p.ID !== dados.ID && p.Nome.toLowerCase() === nome.toLowerCase() && p.Tipo === campos.Tipo)) {
+    throw new Error('Já existe um procedimento com esse nome no mesmo lugar.');
+  }
+  return { registro, campos };
+}
+
+const CAMPOS_PERFIL = ['nome', 'cnpj', 'responsavel', 'telefone', 'whatsapp', 'email', 'cep', 'rua', 'numero',
+  'complemento', 'bairro', 'cidade', 'uf'];
+
+export function validarPerfil(dados) {
+  if (!dados) throw new Error('Dados do perfil não enviados.');
+  const p = {};
+  CAMPOS_PERFIL.forEach((k) => { p[k] = texto(dados[k], 300); });
+  if (!p.nome) throw new Error('O nome da empresa é obrigatório.');
+  if (!p.responsavel) throw new Error('O nome do responsável técnico é obrigatório.');
+  if (!p.cnpj) throw new Error('O CNPJ é obrigatório.');
+  p.cnpj = p.cnpj.replace(/^cnpj\s*/i, '');
+  p.uf = p.uf.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+  return p;
+}
+
+// ---------- Ordens de serviço ----------
+
+function valorDoItem(item, procs) {
+  if (item.ValorCustomizado !== '' && item.ValorCustomizado !== null && item.ValorCustomizado !== undefined) {
+    return numero(item.ValorCustomizado);
+  }
+  return procs.filter((p) => p.ItemID === item.ID).reduce((s, p) => s + numero(p.Quantidade) * numero(p.ValorUnitario), 0);
+}
+
+export function totalDaOS(desconto, itens, procs) {
+  const equip = itens.reduce((s, i) => s + valorDoItem(i, procs), 0);
+  const gerais = procs.filter((p) => !p.ItemID).reduce((s, p) => s + numero(p.Quantidade) * numero(p.ValorUnitario), 0);
+  return Math.max(0, Math.round((equip + gerais - numero(desconto)) * 100) / 100);
+}
+
+/** Troca [OS] (ou o antigo {{OS}}) pelo número. */
+const trocarOS = (t, n) => String(t || '').replace(/\[OS\]|\{\{OS\}\}/g, String(n)).trim();
+
+/**
+ * Procedimento enviado pela tela. Garantia e validade são do procedimento, contadas da data do serviço: a do
+ * equipamento ou, nos gerais, a expedição. Validade só em procedimento de equipamento.
+ */
+function lerProcedimento(p, catalogo, data, doItem) {
+  const nome = texto(p.Nome, 120);
+  if (!nome) throw new Error('Todo procedimento precisa de um nome.');
+  const unidade = UNIDADES.includes(p.Unidade) ? p.Unidade : 'vez';
+  const qtd = Number(String(p.Quantidade === undefined || p.Quantidade === '' ? 1 : p.Quantidade).replace(',', '.'));
+  if (!Number.isFinite(qtd) || qtd <= 0 || qtd > 100000) throw new Error('Quantidade inválida em "' + nome + '".');
+  const valor = lerValor(p.ValorUnitario);
+  const catId = texto(p.ProcedimentoID, 40);
+  if (catId && !catalogo.has(catId)) throw new Error('Procedimento do catálogo não encontrado: ' + nome);
+  const garantia = garantiaValida(vazioZero(p.GarantiaMeses));
+  const validade = doItem ? mesesValidos(vazioZero(p.ValidadeMeses)) : 0;
+  return {
+    ProcedimentoID: catId,
+    Nome: nome,
+    Descricao: texto(p.Descricao, 500),
+    Quantidade: Math.round(qtd * 100) / 100,
+    Unidade: unidade,
+    ValorUnitario: valor === '' ? 0 : valor,
+    GarantiaMeses: String(garantia),
+    GarantiaAte: garantia > 0 ? formatarData(somarMeses(data, garantia)) : '',
+    ValidadeMeses: String(validade),
+  };
+}
+
+/**
+ * Confere e normaliza a OS enviada pela tela (o mesmo que validarOS do backend antigo).
+ * ctx: { cliente, equipamentos: Map(id → equipamento), procedimentos: [...], tipos: [...] }.
+ * itensAntigos: itens que a OS já tinha (o ID de um equipamento que continua na OS não muda).
+ */
+export function validarOS(dados, numeroOS, ctx, itensAntigos = []) {
+  if (!dados) throw new Error('Dados da OS não enviados.');
+  const { cliente } = ctx;
+  if (!cliente || cliente.ID !== dados.ClienteID) throw new Error('Cliente não encontrado.');
+  if (cliente.ExcluidoEm) throw new Error('Este cliente está excluído.');
+  const tipos = (dados.Tipos || []).map(String);
+  tipos.forEach((t) => { if (!TIPOS_OS.includes(t)) throw new Error('Tipo de OS desconhecido: ' + t); });
+  if (!tipos.length) throw new Error('Escolha pelo menos um tipo de OS.');
+  const expedicao = lerDataEntrada(dados.DataExpedicao);
+  const desconto = lerValor(dados.Desconto);
+  const catalogo = new Map((ctx.procedimentos || []).map((p) => [p.ID, p]));
+  const gera = (nomeTipo) => {
+    const t = (ctx.tipos || []).find((x) => x.Nome.toLowerCase() === String(nomeTipo || '').toLowerCase());
+    return !!(t && t.GeraCertificado);
+  };
+  const antigos = new Set(itensAntigos.map((i) => i.ID));
+  const vistos = new Set();
+  const procs = [];
+  const itens = (dados.itens || []).map((it, n) => {
+    const e = ctx.equipamentos.get(it.EquipamentoID);
+    if (!e) throw new Error('Equipamento não encontrado: ' + it.EquipamentoID);
+    if (e.ClienteID !== cliente.ID) throw new Error('O equipamento ' + e.ID + ' não é deste cliente.');
+    if (vistos.has(e.ID)) throw new Error('O mesmo equipamento está duas vezes na OS.');
+    vistos.add(e.ID);
+    const data = lerDataEntrada(it.Data);
+    const lidos = (it.procedimentos || []).map((p) => lerProcedimento(p, catalogo, data, true));
+    const maior = (campo) => lidos.reduce((m, p) => Math.max(m, Number(p[campo]) || 0), 0);
+    const comValidade = lidos.find((p) => (Number(p.ValidadeMeses) || 0) > 0);
+    const meses = comValidade ? Number(comValidade.ValidadeMeses) : 0;
+    const renova = meses > 0;
+    const comCert = renova && gera(e.Tipo);
+    const garantia = maior('GarantiaMeses');
+    const textoCert = comCert ? trocarOS(texto(it.Texto, 2000), numeroOS) : '';
+    if (comCert && !textoCert) throw new Error('Escreva o texto do certificado do equipamento ' + e.Tipo + '.');
+    const id = it.ID && antigos.has(it.ID) ? it.ID : novoId('i');
+    lidos.forEach((p) => procs.push({ ...p, ItemID: id }));
+    return {
+      ID: id,
+      EquipamentoID: e.ID,
+      Data: formatarData(data),
+      RenovaValidade: renova ? 'TRUE' : 'FALSE',
+      ValidadeMeses: String(meses),
+      ValidaAte: meses > 0 ? formatarData(ultimoDiaDoMes(data, meses)) : '',
+      GarantiaMeses: String(garantia),
+      GarantiaAte: garantia > 0 ? formatarData(somarMeses(data, garantia)) : '',
+      DefeitoRelatado: texto(it.DefeitoRelatado, 1000),
+      Observacao: texto(it.Observacao, 2000),
+      Assinado: comCert && it.Assinado === true ? 'TRUE' : 'FALSE',
+      Texto: textoCert,
+      ValorCustomizado: lerValor(it.ValorCustomizado),
+      Ordem: String(n + 1),
+    };
+  });
+  (dados.gerais || []).forEach((p) => procs.push({ ...lerProcedimento(p, catalogo, expedicao, false), ItemID: '' }));
+  if (!itens.length && !procs.some((p) => !p.ItemID)) throw new Error('A OS precisa de pelo menos um equipamento ou um procedimento geral.');
+  procs.forEach((p, n) => { p.ID = novoId('p'); p.Ordem = String(n + 1); });
+  const campos = {
+    ClienteID: cliente.ID,
+    Tipos: tipos.join('; '),
+    DataExpedicao: formatarData(expedicao),
+    Desconto: desconto === '' ? 0 : desconto,
+    FormaPagamento: lerForma(dados.FormaPagamento),
+    Paga: dados.Paga === true ? 'TRUE' : 'FALSE',
+    QuemAcompanhou: texto(dados.QuemAcompanhou, 200),
+    Observacoes: texto(dados.Observacoes, 2000),
+  };
+  return { campos, itens, procedimentos: procs, total: totalDaOS(campos.Desconto, itens, procs) };
+}
+
+/** Campos derivados da OS para as consultas: situação do pagamento, tipos, ano e mês, busca e equipamentos. */
+export function derivadosOS(os) {
+  const d = lerData(os.DataExpedicao);
+  return {
+    pg: pagamentoOS(os),
+    tipos: tiposDaOS(os),
+    ano: d ? d.getFullYear() : 0,
+    mes: d ? d.getMonth() + 1 : 0,
+    busca: buscaOS(os),
+    equipamentoIds: (os.itens || []).map((i) => i.EquipamentoID),
+    excluido: !!os.ExcluidoEm,
+  };
+}
+
+/** Entrada do equipamento no mapa de serviços dele (null: a OS não conta mais para ele). */
+export function servicoDoEquipamento(os, equipamentoId) {
+  if (os.ExcluidoEm) return null;
+  const item = (os.itens || []).find((i) => i.EquipamentoID === equipamentoId);
+  if (!item) return null;
+  return { Data: item.Data, ValidaAte: item.ValidaAte || '', concluida: os.Situacao === SITUACAO.concluida, Numero: os.numero, Origem: os.Origem || 'App' };
+}
+
+// ---------- Estatísticas ----------
+
+/**
+ * O que a OS soma nas estatísticas do ano da expedição (null: não soma). Só as concluídas e não excluídas.
+ * tiposEquip: tipo de cada equipamento da OS (Map id → tipo).
+ */
+export function contabilOS(os, tiposEquip) {
+  if (os.ExcluidoEm || os.Situacao !== SITUACAO.concluida) return null;
+  const d = lerData(os.DataExpedicao);
+  if (!d) return null;
+  const conta = !semValor(tiposDaOS(os));
+  const total = conta ? centavos(os.Total) : 0;
+  return {
+    ano: d.getFullYear(),
+    mes: d.getMonth() + 1,
+    total,
+    aReceber: conta && pagamentoOS(os) === 'pendente' ? total : 0,
+    clienteId: os.ClienteID,
+    clienteNome: os.ClienteNome || '',
+    tipos: tiposDaOS(os),
+    procs: (os.procedimentos || []).map((p) => p.Nome),
+    equips: (os.itens || []).map((i) => tiposEquip.get(i.EquipamentoID) || 'Outro'),
+  };
+}
+
+/**
+ * Diferença nas estatísticas entre o que a OS somava (antes) e o que passa a somar (depois):
+ * { ano: { campo: n, mapa: { chave: n } } }, para gravar com increment.
+ */
+export function deltaEstatisticas(antes, depois) {
+  const anos = {};
+  const somar = (ano, caminho, chave, n) => {
+    if (!n) return;
+    const a = anos[ano] || (anos[ano] = {});
+    if (chave === null) { a[caminho] = (a[caminho] || 0) + n; return; }
+    const m = a[caminho] || (a[caminho] = {});
+    m[chave] = (m[chave] || 0) + n;
+  };
+  const aplicar = (c, s) => {
+    if (!c) return;
+    somar(c.ano, 'total', null, s);
+    somar(c.ano, 'faturado', null, s * c.total);
+    somar(c.ano, 'aReceber', null, s * c.aReceber);
+    somar(c.ano, 'porMes', String(c.mes), s);
+    somar(c.ano, 'valorMes', String(c.mes), s * c.total);
+    somar(c.ano, 'porCliente', c.clienteId, s);
+    c.tipos.forEach((t) => somar(c.ano, 'porTipoOS', t, s));
+    c.procs.forEach((p) => somar(c.ano, 'porProc', p, s));
+    c.equips.forEach((t) => somar(c.ano, 'porEquip', t, s));
+  };
+  aplicar(antes, -1);
+  aplicar(depois, 1);
+  // Tira o que se anulou (ex.: reverter e somar de novo a mesma OS).
+  Object.keys(anos).forEach((ano) => {
+    const a = anos[ano];
+    Object.keys(a).forEach((k) => {
+      if (typeof a[k] === 'object') {
+        Object.keys(a[k]).forEach((c) => { if (!a[k][c]) delete a[k][c]; });
+        if (!Object.keys(a[k]).length) delete a[k];
+      } else if (!a[k]) delete a[k];
+    });
+    if (!Object.keys(a).length) delete anos[ano];
+  });
+  if (depois) {
+    const a = anos[depois.ano] || (anos[depois.ano] = {});
+    a.nomes = { [depois.clienteId]: depois.clienteNome };
+  }
+  return anos;
+}
+
+const MESES = 12;
+const ranking = (mapa, n) => Object.entries(mapa || {}).filter(([, v]) => v > 0)
+  .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'pt-BR')).slice(0, n);
+
+/** Documento estatisticas/{ano} → o formato que a tela usa (o mesmo de estatisticasServicos). */
+export function lerEstatisticas(doc) {
+  const d = doc || {};
+  const mes = (mapa, conv = (x) => x) => Array.from({ length: MESES }, (_, i) => conv((mapa || {})[String(i + 1)] || 0));
+  const nomes = d.nomes || {};
+  return {
+    total: d.total || 0,
+    clientesAtendidos: Object.values(d.porCliente || {}).filter((n) => n > 0).length,
+    faturado: (d.faturado || 0) / 100,
+    aReceber: (d.aReceber || 0) / 100,
+    porMes: mes(d.porMes),
+    valorMes: mes(d.valorMes, (c) => c / 100),
+    clientes: ranking(d.porCliente, 5).map(([id, n]) => ({ id, nome: nomes[id] || 'Cliente', n })),
+    porTipoOS: ranking(d.porTipoOS, 10),
+    procedimentos: ranking(d.porProc, 5),
+    equipamentos: ranking(d.porEquip, 10),
+  };
+}

@@ -4,10 +4,11 @@
  * O GitHub Pages manda guardar os arquivos por 10 min (max-age=600). Por isso os pedidos ignoram
  * o cache HTTP do navegador (cache: 'no-cache' revalida com o servidor): senão, logo depois de
  * publicar, o celular podia montar a versão nova com arquivos antigos.
- * Os pedidos ao backend (POST) e ao ViaCEP nunca passam pelo cache. O gerador de PDF (js/vendor/pdfmake*.js), o visualizador (js/vendor/pdfjs)
+ * Os pedidos ao Firebase (Firestore e login, em outros endereços) e ao ViaCEP nunca passam por aqui: o Firestore
+ * guarda a própria cópia dos dados no aparelho. O gerador de PDF (js/vendor/pdfmake*.js), o visualizador (js/vendor/pdfjs)
  * e as fontes do PDF não entram na lista: são guardados na primeira vez em que a OS em PDF é gerada.
  */
-const VERSAO = 'odontec-v93'; // mudar junto com VERSAO_APP em js/ui.js
+const VERSAO = 'odontec-v94'; // mudar junto com VERSAO_APP em js/ui.js
 const ARQUIVOS = [
   './',
   './index.html',
@@ -17,9 +18,11 @@ const ARQUIVOS = [
   './icones/icone-192.png',
   './icones/icone-512.png',
   './js/app.js',
-  './js/api.js',
+  './js/acoes.js',
+  './js/banco.js',
   './js/config.js',
   './js/dados.js',
+  './js/modelo.js',
   './js/gerar-pdf.js',
   './js/pdf-certificado.js',
   './js/pdf-os.js',
@@ -27,12 +30,13 @@ const ARQUIVOS = [
   './js/teclado.js',
   './js/teclado-valor.js',
   './js/ui.js',
+  './js/vendor/firebase.js',
   './js/telas/ajustes.js',
   './js/telas/arquivos.js',
-  './js/telas/chave.js',
   './js/telas/cliente.js',
   './js/telas/clientes.js',
   './js/telas/comum.js',
+  './js/telas/entrar.js',
   './js/telas/equipamento.js',
   './js/telas/estatisticas.js',
   './js/telas/form-cliente.js',

@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// Só as contas autorizadas (pelo UID, para nenhum e-mail ficar no repositório público) leem e gravam.
+// Os UIDs aparecem no console do Firebase (Authentication > Users) depois do primeiro login de cada conta.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function autorizado() {
+      return request.auth != null && request.auth.uid in [
+        'UID_DO_PAI',
+        'UID_DO_JOAO'
+      ];
+    }
+
+    function contador() {
+      return /databases/$(database)/documents/config/contador;
+    }
+
+    // Número da OS: a OS nova é gravada junto com o contador (gravação conjunta, que funciona sem internet).
+    // Ela só nasce com o número seguinte ao do contador; duas OS com o mesmo número não passam.
+    match /os/{numero} {
+      allow read: if autorizado();
+      allow create: if autorizado()
+        && get(contador()).data.ultimaOS + 1 == int(numero)
+        && getAfter(contador()).data.ultimaOS == int(numero)
+        && request.resource.data.numero == int(numero);
+      // Edição de uma OS que já existe: nunca junto com a troca do contador (isso seria outra OS com o mesmo número).
+      allow update: if autorizado()
+        && getAfter(contador()).data.ultimaOS == get(contador()).data.ultimaOS
+        && request.resource.data.numero == resource.data.numero;
+      allow delete: if false;
+
+      // Fotos dos compartilhamentos: só são criadas, nunca mudam.
+      match /compartilhamentos/{id} {
+        allow read, create: if autorizado();
+        allow update, delete: if false;
+      }
+    }
+
+    match /config/contador {
+      allow read: if autorizado();
+      allow create: if autorizado() && request.resource.data.ultimaOS is int;
+      // Só anda de um em um, e sempre junto com a OS nova.
+      allow update: if autorizado()
+        && request.resource.data.ultimaOS == resource.data.ultimaOS + 1
+        && existsAfter(/databases/$(database)/documents/os/$(string(request.resource.data.ultimaOS)));
+      allow delete: if false;
+    }
+
+    // Versões do logo, da assinatura, dos modelos e dos fundos: o nome do documento é o resumo (SHA-256)
+    // do conteúdo. Só são criadas (gravar de novo o mesmo conteúdo também passa).
+    match /imagens/{hash} {
+      allow read: if autorizado();
+      allow create: if autorizado();
+      allow update: if autorizado() && request.resource.data == resource.data;
+      allow delete: if false;
+    }
+
+    // O contador tem as regras dele (acima); aqui ele fica de fora.
+    match /{colecao}/{id} {
+      allow read, write: if autorizado()
+        && colecao in ['config', 'tipos', 'procedimentos', 'modelos', 'clientes', 'equipamentos', 'estatisticas']
+        && !(colecao == 'config' && id == 'contador');
+    }
+  }
+}

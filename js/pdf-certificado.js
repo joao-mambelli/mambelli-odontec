@@ -2,8 +2,8 @@
  * Preenchedor genérico de certificados com o pdfmake.
  *
  * Este arquivo NÃO contém o modelo: a arte (imagem de fundo), as posições dos campos e as fontes
- * ficam num arquivo JSON no Drive, entregue pelo backend só a quem tem a chave de acesso
- * (ação modeloCertificado). Assim o repositório público não guarda a arte nem dados.
+ * ficam no Firestore (imagens/{hash}, apontado por modelos/{Autoclave|Generico}), que só as contas
+ * autorizadas leem. Assim o repositório público não guarda a arte nem dados.
  *
  * Formato do modelo (medidas em pontos, a partir do canto de cima à esquerda):
  * {

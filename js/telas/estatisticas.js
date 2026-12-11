@@ -1,7 +1,11 @@
-/** Tela 5. Estatísticas do ano: serviços (OS concluídas e não excluídas), pela data de expedição. */
+/**
+ * Tela 5. Estatísticas do ano: serviços (OS concluídas e não excluídas), pela data de expedição.
+ * Os números vêm do resumo do ano (estatisticas/{ano}), somado a cada OS concluída, paga, reaberta ou excluída.
+ */
 import * as dados from '../dados.js';
 import { esc, barraInferior } from '../ui.js';
-import { estatisticasServicos, lerData, milComVirgula, formatarReais, foiConcluida } from '../regras.js';
+import { milComVirgula, formatarReais } from '../regras.js';
+import { lerEstatisticas } from '../modelo.js';
 
 const SIGLAS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -22,18 +26,13 @@ function barras(valores, rotulo, classe, descricao) {
 
 export function telaEstatisticas({ raiz }) {
   const anoAtual = new Date().getFullYear();
-  const anos = new Set([anoAtual]);
-  const lista = dados.osParaEstatisticas();
-  lista.forEach(({ os }) => {
-    const d = lerData(os.DataExpedicao);
-    if (d && foiConcluida(os)) anos.add(d.getFullYear());
-  });
+  const anos = new Set([anoAtual, ...dados.anosEstatisticas().map(Number)]);
   const listaAnos = [...anos].sort((a, b) => b - a);
   if (!anoEscolhido || !anos.has(anoEscolhido)) anoEscolhido = anoAtual;
 
   function desenhar() {
     const ano = anoEscolhido;
-    const est = estatisticasServicos(lista, (id) => dados.nomeCliente(id) || 'Cliente removido', ano);
+    const est = lerEstatisticas(dados.estatisticas(ano));
     const ranking = (titulo, itens, vazio) => `<section aria-label="${esc(titulo)}" class="cartao por-tipo">
           <span class="forte">${esc(titulo)}</span>
           ${itens.length ? itens.map(([t, n]) => `<span>${esc(t)} <strong>${n}</strong></span>`).join('') : `<span class="mudo">${vazio}</span>`}

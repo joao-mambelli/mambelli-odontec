@@ -1,9 +1,17 @@
 /**
- * Endereço do backend (app da Web do Apps Script).
- * Não é segredo: sem a chave de acesso, o backend recusa todos os pedidos.
- * A chave NUNCA vai no código; ela é digitada no primeiro acesso e fica só no aparelho.
- *
- * Ambiente de TESTE (planilha "TESTE - App Certificados (dados)").
+ * Configuração do app da Web no Firebase (projeto mambelli-odontec). Não é segredo: quem lê e grava é decidido
+ * pelas regras do Firestore (firestore.rules), que só aceitam as contas autorizadas.
+ * Aberto em localhost, o app usa os emuladores (Firestore e Authentication) em vez do projeto de verdade;
+ * para testar com o projeto de verdade no computador, abra com ?producao no endereço.
  */
-export const URL_BACKEND =
-  'https://script.google.com/macros/s/AKfycbzX-4ENqSo9DqK7XNyVfPdiyW4QLYhK0ygJVaBebTq8Cv-6aMTMce-8HaINmvPPR5FQJQ/exec';
+export const FIREBASE = {
+  apiKey: 'AIzaSyC03rGz9R1k7XJ2jfzZikxSbe0N1okMqsw',
+  authDomain: 'mambelli-odontec.firebaseapp.com',
+  projectId: 'mambelli-odontec',
+  storageBucket: 'mambelli-odontec.firebasestorage.app',
+  messagingSenderId: '783184938079',
+  appId: '1:783184938079:web:e48031b9d72d265d4d07ea',
+};
+
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+export const USAR_EMULADORES = local && !new URLSearchParams(location.search).has('producao');

@@ -1,9 +1,10 @@
 /** Telas 19. Ordens de Serviço (lista com resumo, busca e filtros) e 19b. OS excluídas. */
 import * as dados from '../dados.js';
-import { tentar } from '../app.js';
+import { executar } from '../acoes.js';
+import { tentar, textoErro } from '../app.js';
 import { esc, icone, chip, barraInferior, pegarAviso, aviso, abrirFolha, cabecalho, mostrarErro } from '../ui.js';
 import {
-  normalizar, tiposDaOS, pagamentoOS, TEXTO_PAGAMENTO, formatarReais, numero, lerData,
+  tiposDaOS, pagamentoOS, TEXTO_PAGAMENTO, formatarReais, numero,
 } from '../regras.js';
 import { redesenharMantendo, ligarResumoCompacto, painelFlutuante } from './comum.js';
 
@@ -62,50 +63,103 @@ export function cartaoOS(os, { comCliente = true } = {}) {
   </a>`;
 }
 
-function ordenar(lista) {
-  return lista.slice().sort((a, b) => (parseInt(b.Numero, 10) || 0) - (parseInt(a.Numero, 10) || 0));
+/** Filtros da tela no formato da consulta (dados.listaOS): pagamento pela chave, ano e mês em número. */
+export function filtrosConsulta(e = estado) {
+  const chavePg = Object.fromEntries(Object.entries(TEXTO_PAGAMENTO).map(([k, v]) => [v, k]));
+  return {
+    busca: e.busca.trim(),
+    situacao: e.situacao.slice(),
+    pagamento: e.pagamento.map((t) => chavePg[t]).filter(Boolean),
+    tipo: e.tipo.slice(),
+    ano: e.ano.map(Number),
+    mes: e.mes.map((m) => MESES.indexOf(m) + 1),
+  };
 }
+
+const CARREGANDO_MAIS = '<div role="status" class="carregando-mais"><span class="gira-peq" aria-hidden="true"></span>Carregando mais OS…</div>';
 
 export function telaOrdens({ raiz }) {
   const avisoTexto = pegarAviso();
-  const lista = ordenar(dados.osAtivas());
-  // Mês e ano pela data de expedição (nas importadas, a data do serviço antigo).
-  const data = new Map(lista.map((o) => [o.ID, lerData(o.DataExpedicao)]));
-  const anos = [...new Set([...data.values()].filter(Boolean).map((d) => String(d.getFullYear())))].sort().reverse();
+  // Anos do filtro: os que têm OS concluída nas estatísticas, e o atual.
+  const anoAtual = new Date().getFullYear();
+  const anos = [...new Set([...dados.anosEstatisticas().map(Number), anoAtual])].sort((a, b) => b - a).map(String);
+  let lista = dados.listaOS(filtrosConsulta());
+  let observador = null;
+  let espera = null;
 
-  function filtrados() {
-    const q = normalizar(estado.busca);
-    return lista.filter((o) => {
-      const d = data.get(o.ID);
-      if (estado.ano.length && !(d && estado.ano.includes(String(d.getFullYear())))) return false;
-      if (estado.mes.length && !(d && estado.mes.includes(MESES[d.getMonth()]))) return false;
-      if (estado.situacao.length && !estado.situacao.includes(o.Situacao)) return false;
-      if (estado.pagamento.length && !estado.pagamento.includes(TEXTO_PAGAMENTO[pagamentoOS(o)])) return false;
-      if (estado.tipo.length && !tiposDaOS(o).some((t) => estado.tipo.includes(t))) return false;
-      if (!q) return true;
-      return normalizar(o.ClienteNome).includes(q) || String(o.Numero).includes(q);
-    });
+  // O resumo conta, no servidor, só as OS que passam pela busca e pelos filtros ("–" sem internet).
+  function resumoHtml(r) {
+    const n = (k) => (r ? r[k] : '–');
+    return `<div class="resumo-item r-vencendo"><span class="n">${n('abertas')}</span><span class="r">Abertas ou reabertas</span></div>
+        <div class="resumo-item r-vencida"><span class="n">${n('pendentes')}</span><span class="r">Não pagas</span></div>
+        <div class="resumo-item r-ok"><span class="n">${n('concluidas')}</span><span class="r">Concluídas</span></div>`;
   }
 
-  // O resumo conta só as OS que passam pela busca e pelos filtros.
-  function resumoHtml(itens) {
-    const abertas = itens.filter((o) => o.Situacao !== 'Concluída').length;
-    const pendentes = itens.filter((o) => pagamentoOS(o) === 'pendente').length;
-    const concluidas = itens.filter((o) => o.Situacao === 'Concluída').length;
-    return `<div class="resumo-item r-vencendo"><span class="n">${abertas}</span><span class="r">Abertas ou reabertas</span></div>
-        <div class="resumo-item r-vencida"><span class="n">${pendentes}</span><span class="r">Não pagas</span></div>
-        <div class="resumo-item r-ok"><span class="n">${concluidas}</span><span class="r">Concluídas</span></div>`;
+  function itensHtml() {
+    const itens = dados.itensOS(lista);
+    if (!itens.length) {
+      if (!lista.iniciada || lista.carregando) return CARREGANDO_MAIS.replace('Carregando mais OS…', 'Carregando…');
+      const filtrando = lista.filtros.busca || GRUPOS.some((g) => estado[g].length);
+      return `<p class="vazio">${filtrando ? 'Nenhuma OS encontrada.' : 'Nenhuma OS registrada.'}</p>`;
+    }
+    return itens.map((o) => cartaoOS(o)).join('') + (lista.fim ? '' : '<div class="fim-lista" aria-hidden="true"></div>' + CARREGANDO_MAIS);
   }
 
-  function itensHtml(itens) {
-    if (!itens.length) return `<p class="vazio">${lista.length ? 'Nenhuma OS encontrada.' : 'Nenhuma OS registrada.'}</p>`;
-    return itens.map((o) => cartaoOS(o)).join('');
+  /** Lê a próxima página quando o fim da lista aparece na tela. */
+  function vigiarFim() {
+    if (observador) observador.disconnect();
+    const fimEl = raiz.querySelector('.fim-lista');
+    if (!fimEl || !('IntersectionObserver' in window)) return;
+    observador = new IntersectionObserver((entradas) => {
+      if (entradas.some((x) => x.isIntersecting)) carregarMais();
+    }, { rootMargin: '400px 0px' });
+    observador.observe(fimEl);
+  }
+
+  function atualizarItens() {
+    const el = raiz.querySelector('.itens-lista');
+    if (!el) return;
+    el.innerHTML = itensHtml();
+    vigiarFim();
+  }
+
+  async function carregarMais({ reler = false } = {}) {
+    const alvo = lista;
+    try {
+      await dados.maisOS(alvo, { reler });
+    } catch (erro) {
+      if (alvo === lista) mostrarErro(textoErro(erro));
+      return;
+    }
+    if (alvo === lista && raiz.isConnected) atualizarItens();
+  }
+
+  async function atualizarResumo() {
+    const alvo = lista;
+    const versao = dados.versaoDados();
+    if (alvo.resumo === undefined || alvo.resumoVersao !== versao || (alvo.resumo === null && dados.online())) {
+      try {
+        alvo.resumo = await dados.resumoOS(alvo.filtros);
+      } catch (erro) {
+        alvo.resumo = null;
+      }
+      alvo.resumoVersao = versao;
+    }
+    const el = raiz.querySelector('.resumo');
+    if (alvo === lista && el) el.innerHTML = resumoHtml(alvo.resumo);
+  }
+
+  /** Busca ou filtros mudaram: lista nova (ou a mesma de antes, se nada mudou). */
+  function trocarLista() {
+    lista = dados.listaOS(filtrosConsulta());
+    atualizarItens();
+    if (!lista.iniciada || lista.versao !== dados.versaoDados()) carregarMais({ reler: lista.iniciada });
+    atualizarResumo();
   }
 
   function desenhar() {
     const qtd = GRUPOS.reduce((n, g) => n + estado[g].length, 0);
     const destaque = estado.aberto || qtd > 0;
-    const itens = filtrados();
     raiz.innerHTML = `<div class="tela">
       <header class="cab-principal">
         <h1>Ordens de Serviço</h1>
@@ -116,7 +170,7 @@ export function telaOrdens({ raiz }) {
       </header>
       <div class="area-lista">
       <div class="topo-lista">
-      <section aria-label="Resumo" class="resumo">${resumoHtml(itens)}</section>
+      <section aria-label="Resumo" class="resumo">${resumoHtml(lista.resumo)}</section>
       <div class="linha-busca">
         <button type="button" class="btn-filtro${destaque ? ' sel' : ''}" data-filtros aria-expanded="${estado.aberto}" aria-label="Filtros">
           ${icone.filtro()}
@@ -126,7 +180,7 @@ export function telaOrdens({ raiz }) {
         <div class="busca">${icone.busca()}<input id="busca" type="search" placeholder="Buscar cliente ou nº da OS" value="${esc(estado.busca)}" autocomplete="off"></div>
       </div>
       </div>
-      <main class="lista"><div class="espacador-topo" aria-hidden="true"></div>${aviso(avisoTexto)}<div class="itens-lista">${itensHtml(itens)}</div></main>
+      <main class="lista"><div class="espacador-topo" aria-hidden="true"></div>${aviso(avisoTexto)}<div class="itens-lista">${itensHtml()}</div></main>
       </div>
       ${barraInferior('os')}
     </div>`;
@@ -136,14 +190,14 @@ export function telaOrdens({ raiz }) {
     });
     raiz.querySelector('#busca').addEventListener('input', (e) => {
       estado.busca = e.target.value;
-      const itens = filtrados();
-      raiz.querySelector('.resumo').innerHTML = resumoHtml(itens);
-      raiz.querySelector('.itens-lista').innerHTML = itensHtml(itens);
+      clearTimeout(espera);
+      espera = setTimeout(trocarLista, 300);
     });
     ligarResumoCompacto(raiz);
+    vigiarFim();
   }
 
-  const redesenhar = () => redesenharMantendo(raiz, desenhar);
+  const redesenhar = () => { redesenharMantendo(raiz, desenhar); trocarLista(); };
 
   // Filtros numa janela flutuante, logo abaixo da busca (fica fora da tela: escolher um filtro
   // redesenha a lista sem reabrir a janela nem repetir a animação).
@@ -173,6 +227,8 @@ export function telaOrdens({ raiz }) {
   });
   estado.aberto = false;
   desenhar();
+  if (!lista.iniciada || lista.versao !== dados.versaoDados()) carregarMais({ reler: lista.iniciada });
+  atualizarResumo();
   return { pai: 'os' };
 }
 
@@ -180,10 +236,10 @@ export function telaOSExcluidas({ raiz }) {
   let avisoTexto = '';
 
   function desenhar() {
-    const itens = dados.osExcluidas();
+    const itens = dados.excluidos('os');
     raiz.innerHTML = `<div class="tela">
       ${cabecalho('OS excluídas', { tituloH1: true, voltar: 'Voltar para as Ordens de Serviço' })}
-      <p class="intro">Restaurar traz a OS de volta como estava, com os PDFs.</p>
+      <p class="intro">Restaurar traz a OS de volta como estava.</p>
       ${aviso(avisoTexto)}
       <main class="lista">
         ${itens.length ? itens.map((o) => `<div class="cartao item-lixeira">
@@ -199,7 +255,7 @@ export function telaOSExcluidas({ raiz }) {
     </div>`;
     raiz.querySelectorAll('[data-restaurar]').forEach((b) => b.addEventListener('click', async () => {
       const o = dados.os(b.dataset.restaurar);
-      if (o.ExcluidoComCliente && dados.cliente(o.ClienteID) && dados.cliente(o.ClienteID).ExcluidoEm) {
+      if (o.ExcluidoComCliente) {
         const f = abrirFolha(`<h2 id="tit-cli" class="folha-titulo">O cliente desta OS está excluído</h2>
           <p class="folha-texto">Esta OS foi excluída junto com o cliente ${esc(o.ClienteNome)}. Para restaurar esta OS, restaure o cliente pela lixeira da tela Clientes.</p>
           <button type="button" class="btn btn-primario" data-ok>Entendi</button>`, { rotulo: 'tit-cli' });
@@ -209,7 +265,7 @@ export function telaOSExcluidas({ raiz }) {
       let r;
       const ok = await tentar(async () => {
         // Os PDFs voltam da lixeira do Drive; o que não existir mais pode ser gerado de novo na tela da OS.
-        r = await dados.executar('restaurarOS', { id: o.ID });
+        r = await executar('restaurarOS', { id: o.ID });
       });
       if (ok) {
         if (r.pdfErro) mostrarErro('OS ' + o.Numero + ' restaurada, mas ' + r.pdfErro.replace(/^A OS foi salva, mas /, ''), 'PDF não gerado');

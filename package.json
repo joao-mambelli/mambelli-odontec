@@ -2,8 +2,19 @@
   "name": "mambelli-odontec",
   "private": true,
   "type": "module",
-  "description": "App (PWA) de clientes, equipamentos, manutenções e certificados. Sem etapa de construção: os arquivos são publicados como estão (o pdfmake vai copiado em js/vendor).",
+  "description": "App (PWA) de clientes, equipamentos, manutenções e certificados. Sem etapa de construção: os arquivos são publicados como estão (o pdfmake e o Firebase vão copiados em js/vendor).",
   "scripts": {
-    "test": "node --test testes/*.test.mjs"
+    "test": "firebase emulators:exec --only firestore,auth --project demo-mambelli \"node --import ./testes/registrar.mjs --test testes/*.test.mjs\"",
+    "test:puros": "node --import ./testes/registrar.mjs --test testes/*.test.mjs",
+    "emuladores": "firebase emulators:start --only firestore,auth --project demo-mambelli",
+    "vendor": "esbuild ferramentas/firebase-vendor.mjs --bundle --format=esm --minify --platform=browser --target=es2020 --legal-comments=eof --outfile=js/vendor/firebase.js",
+    "indices": "node ferramentas/gerar-indices.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.0",
+    "firebase-admin": "^14.6.0",
+    "firebase-tools": "^15.39.0"
   }
 }

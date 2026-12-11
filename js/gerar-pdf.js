@@ -1,20 +1,18 @@
 /**
- * Gera no aparelho a OS em PDF (js/pdf-os.js) e os certificados (js/pdf-certificado.js) com os dados atuais
- * do app e devolve os arquivos em base64, para o backend só guardar no Drive. O pdfmake (~900 KB), as fontes
- * e os modelos de certificado (pedidos ao backend) só são baixados na primeira vez.
+ * PDFs gerados na hora, no aparelho (não são guardados): a via da OS (js/pdf-os.js) e os certificados
+ * (js/pdf-certificado.js). Cada PDF sai de uma "entrada" (os dados que vão impressos) e das versões das imagens
+ * (logo, assinatura, modelo e fundo do certificado, guardadas em imagens/{hash}). A foto de um compartilhamento
+ * guarda essa entrada e essas versões: assim o histórico gera de novo o PDF daquela época.
+ * O pdfmake (~900 KB) e as fontes só são baixados na primeira vez (depois ficam guardados no aparelho).
  */
 import * as dados from './dados.js';
-import { pedir } from './api.js';
-import { mostrarCarregando, esconderCarregando } from './ui.js';
 import { montarPdfOS } from './pdf-os.js';
 import { definicaoCertificado } from './pdf-certificado.js';
 import {
-  formatarData, formatarMesAno, hojeMeioDia, lerData, validaAteMesAno, modeloDoTipo, impressao, ehImportada,
+  formatarData, formatarMesAno, hojeMeioDia, lerData, validaAteMesAno, modeloDoTipo, impressao, nomeEquipamento,
 } from './regras.js';
 
 let carregando = null;
-const imagens = {};
-const modelos = {};
 const marcado = (v) => String(v).toUpperCase() === 'TRUE';
 
 function base64DeBytes(buffer) {
@@ -77,50 +75,71 @@ function pngComum(dataUrl) {
   });
 }
 
-/** Logo ou assinatura do Perfil como data URL ('' se não houver). Guardada na memória até trocar. */
-async function imagem(qual) {
+// ---------- Versões das imagens e dos modelos ----------
+
+/** Nome do documento em modelos/ ('Genérico' → 'Generico'). */
+const docModelo = (nome) => (nome === 'Autoclave' ? 'Autoclave' : 'Generico');
+
+/** Versões em uso agora: { logo, assinatura, modelos: { Autoclave: { modelo, fundo }, Genérico: {...} } }. */
+export function versoesAtuais() {
   const p = dados.perfil();
-  if (!(qual === 'logo' ? p.temLogo : p.temAssinatura)) return '';
-  if (imagens[qual] === undefined) {
-    try {
-      const r = await pedir('imagemPerfil', { qual }, { silencioso: true });
-      imagens[qual] = r && r.base64 ? await pngComum('data:' + r.tipo + ';base64,' + r.base64) : '';
-    } catch (erro) {
-      console.error('Imagem do perfil', qual, erro);
-      return ''; // sem a imagem, o espaço fica em branco (tenta de novo no próximo PDF)
-    }
-  }
-  return imagens[qual];
-}
-
-/** Chamar quando o logo ou a assinatura mudar no Perfil. */
-export function esquecerImagensPdf() {
-  delete imagens.logo;
-  delete imagens.assinatura;
-}
-
-/**
- * PDF da OS em base64. mudancas: campos da OS que a ação vai mudar e devem sair no PDF (ex.: { Paga: 'TRUE' }).
- */
-export async function pdfDaOS(id, mudancas = {}) {
-  const c = dados.osCompleta(id);
-  if (!c) throw new Error('OS não encontrada.');
-  const os = { ...c.os, ...mudancas };
-  const [pm, logo, assinatura] = await Promise.all([pdfMake(), imagem('logo'), imagem('assinatura')]);
-  const doc = await montarPdfOS((def) => pm.createPdf(def), {
-    os, itens: c.itens, gerais: c.gerais, cliente: dados.cliente(os.ClienteID), perfil: dados.perfil(),
-    geraCertificado: dados.geraCertificado, logo, assinatura, emitidaEm: formatarData(hojeMeioDia()),
+  const modelos = {};
+  ['Autoclave', 'Genérico'].forEach((n) => {
+    const m = dados.modelo(docModelo(n));
+    if (m) modelos[n] = { modelo: m.modelo || '', fundo: m.fundo || '' };
   });
-  return doc.getBase64();
+  return { logo: p.logo || '', assinatura: p.assinatura || '', modelos };
 }
 
-/** Modelo de certificado ('Autoclave' ou 'Genérico'), pedido ao backend uma vez por sessão. */
-async function modeloCertificado(nome) {
-  if (!modelos[nome]) {
-    modelos[nome] = pedir('modeloCertificado', { nome }, { silencioso: true })
-      .catch((erro) => { delete modelos[nome]; throw erro; });
+const pngs = new Map();
+/** Logo ou assinatura de uma versão, como PNG pronto para o PDF ('' se não houver). */
+async function imagemPng(hash) {
+  if (!hash) return '';
+  if (!pngs.has(hash)) {
+    const p = dados.imagem(hash).then((d) => (d && d.dados ? pngComum(d.dados) : ''));
+    pngs.set(hash, p);
+    p.catch(() => pngs.delete(hash));
   }
-  return modelos[nome];
+  try {
+    return await pngs.get(hash);
+  } catch (erro) {
+    console.error('Imagem', hash, erro);
+    return ''; // sem a imagem, o espaço fica em branco
+  }
+}
+
+/** Modelo de certificado de uma versão: { modelo (posições e arte), fundo (data URL) }. */
+async function modeloCertificado(versao, nome) {
+  if (!versao || !versao.modelo) throw new Error('Sem o modelo de certificado "' + nome + '".');
+  const [m, f] = await Promise.all([dados.imagem(versao.modelo), dados.imagem(versao.fundo)]);
+  if (!m) throw new Error('Sem o modelo de certificado "' + nome + '".');
+  return { modelo: JSON.parse(m.dados), fundo: f ? f.dados : '' };
+}
+
+// ---------- Entradas (o que vai impresso) ----------
+
+const so = (r, campos) => Object.fromEntries(campos.map((k) => [k, (r || {})[k] ?? '']));
+const CAMPOS_OS = ['Numero', 'ClienteNome', 'DataExpedicao', 'Desconto', 'QuemAcompanhou', 'Observacoes'];
+const CAMPOS_ITEM = ['ID', 'EquipamentoID', 'Data', 'RenovaValidade', 'ValidaAte', 'DefeitoRelatado', 'Observacao', 'ValorCustomizado'];
+const CAMPOS_PROC = ['ItemID', 'Nome', 'Descricao', 'Quantidade', 'Unidade', 'ValorUnitario', 'GarantiaMeses', 'GarantiaAte'];
+const CAMPOS_EQUIP = ['Tipo', 'Marca', 'Modelo', 'NumeroSerie'];
+const CAMPOS_CLIENTE = ['Nome', 'CNPJ', 'Rua', 'Numero', 'Complemento', 'Bairro', 'Cidade', 'UF', 'CEP'];
+const CAMPOS_PERFIL = ['nome', 'cnpj', 'responsavel', 'telefone', 'whatsapp', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
+
+/** Entrada da via da OS (c = dados.osCompleta). */
+export function entradaVia(c) {
+  return {
+    os: so(c.os, CAMPOS_OS),
+    itens: c.itens.map(({ item, procs, equipamento }) => ({
+      item: so(item, CAMPOS_ITEM),
+      procs: procs.map((p) => so(p, CAMPOS_PROC)),
+      equipamento: equipamento ? so(equipamento, CAMPOS_EQUIP) : null,
+      certificado: !!(equipamento && dados.geraCertificado(equipamento.Tipo)),
+    })),
+    gerais: c.gerais.map((p) => so(p, CAMPOS_PROC)),
+    cliente: so(dados.cliente(c.os.ClienteID), CAMPOS_CLIENTE),
+    perfil: so(dados.perfil(), CAMPOS_PERFIL),
+  };
 }
 
 /** "08/12/2026" → "12/2026" (data só com mês e ano fica como está). */
@@ -129,121 +148,112 @@ function mesAno(s) {
   return d ? formatarMesAno(d) : String(s || '').trim();
 }
 
-/** Valores dos {{campos}} do certificado de um equipamento da OS. */
-function valoresCertificado(os, item, cliente, perfil) {
-  const cnpj = String((cliente && cliente.CNPJ) || '').trim();
-  return {
-    Clinica: os.ClienteNome || '',
-    ClinicaCNPJ: !cnpj ? '' : (/^cnpj/i.test(cnpj) ? cnpj : 'CNPJ ' + cnpj),
-    Texto: item.Texto || '',
-    Data: mesAno(item.Data),
-    Validade: validaAteMesAno(item),
-    Tecnico: perfil.responsavel || '',
-    TecnicoCNPJ: perfil.cnpj ? 'CNPJ ' + String(perfil.cnpj).replace(/^cnpj\s*/i, '') : '',
-  };
-}
-
-/** Certificado em base64 a partir dos valores (modelo do tipo, assinatura se pedida). */
-async function certificado(tipo, valores, assinar, titulo) {
-  const [pm, m, assinatura] = await Promise.all([pdfMake(), modeloCertificado(modeloDoTipo(tipo)), assinar ? imagem('assinatura') : '']);
-  // O texto do certificado sai sempre em negrito (pedido do usuário), qualquer que seja o modelo.
-  const modelo = { ...m.modelo, campos: (m.modelo.campos || []).map((c) => (/\{\{Texto\}\}/.test(c.texto) ? { ...c, negrito: true } : c)) };
-  return pm.createPdf(definicaoCertificado(modelo, { valores, fundo: m.fundo, assinatura, titulo })).getBase64();
-}
-
 /** Equipamentos da OS que têm certificado: os que renovam a validade e cujo tipo gera certificado. */
 export function itensComCertificado(c) {
   return c.itens.filter(({ item, equipamento }) => equipamento && marcado(item.RenovaValidade) && dados.geraCertificado(equipamento.Tipo));
 }
 
-/** O que vai em cada certificado (o que a impressão compara). */
-function dadosCertificado(c, item, equipamento) {
+const limparNome = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
+
+/** Entrada dos certificados da OS: um documento só, com todos eles (são compartilhados juntos). */
+export function entradaCertificados(c) {
+  const cliente = dados.cliente(c.os.ClienteID);
+  const p = dados.perfil();
+  const cnpj = String((cliente && cliente.CNPJ) || '').trim();
   return {
-    valores: valoresCertificado(c.os, item, dados.cliente(c.os.ClienteID), dados.perfil()),
-    modelo: modeloDoTipo(equipamento.Tipo), assinado: marcado(item.Assinado), tipo: equipamento.Tipo, numero: c.os.Numero,
-  };
-}
-
-/**
- * Certificados da OS: { pdfs: { idDoItem: base64 }, impressoes: { idDoItem: impressão } }.
- * Um que falhar fica de fora (o backend avisa que não foi gerado).
- */
-export async function certificadosDaOS(id) {
-  const c = dados.osCompleta(id);
-  if (!c) throw new Error('OS não encontrada.');
-  const pdfs = {};
-  const impressoes = {};
-  for (const { item, equipamento } of itensComCertificado(c)) {
-    const d = dadosCertificado(c, item, equipamento);
-    try {
-      pdfs[item.ID] = await certificado(equipamento.Tipo, d.valores, d.assinado, 'Certificado ' + equipamento.Tipo + ' - OS ' + c.os.Numero);
-      impressoes[item.ID] = impressao(d);
-    } catch (erro) {
-      console.error('Certificado', item.ID, erro);
-    }
-  }
-  return { pdfs, impressoes };
-}
-
-// ---------- Impressões: o PDF gerado ainda bate com os dados atuais? ----------
-
-const META = new Set(['CriadoEm', 'AtualizadoEm', 'ExcluidoEm', 'ExcluidoComCliente', 'OsLink', 'OsImpressao', 'CertificadoLink',
-  'CertificadoImpressao', 'ConcluidaEm', 'Situacao', 'FormaPagamento', 'Origem']);
-const semMeta = (r) => Object.fromEntries(Object.entries(r || {}).filter(([k]) => !META.has(k)));
-const so = (r, campos) => Object.fromEntries(campos.map((k) => [k, (r || {})[k] ?? '']));
-
-/** O que vai na via da OS (sem a data de emissão nem as imagens do Perfil). */
-function dadosVia(c) {
-  return {
-    os: semMeta(c.os),
-    itens: c.itens.map(({ item, procs, equipamento }) => ({
-      item: semMeta(item), procs: procs.map(semMeta),
-      equipamento: so(equipamento, ['Tipo', 'Marca', 'Modelo', 'NumeroSerie']),
-      certificado: !!(equipamento && dados.geraCertificado(equipamento.Tipo)),
+    certificados: itensComCertificado(c).map(({ item, equipamento }) => ({
+      itemId: item.ID,
+      nome: nomeEquipamento(equipamento),
+      validade: validaAteMesAno(item),
+      tipo: equipamento.Tipo,
+      modelo: modeloDoTipo(equipamento.Tipo),
+      assinado: marcado(item.Assinado),
+      numero: c.os.Numero,
+      arquivo: limparNome('Certificado - ' + c.os.ClienteNome + ' - ' + equipamento.Tipo + ' - ' + mesAno(item.Data).replace('/', '-')
+        + (item.ValidaAte ? ' a ' + mesAno(item.ValidaAte).replace('/', '-') : '') + ' - OS ' + c.os.Numero) + '.pdf',
+      valores: {
+        Clinica: c.os.ClienteNome || '',
+        ClinicaCNPJ: !cnpj ? '' : (/^cnpj/i.test(cnpj) ? cnpj : 'CNPJ ' + cnpj),
+        Texto: item.Texto || '',
+        Data: mesAno(item.Data),
+        Validade: validaAteMesAno(item),
+        Tecnico: p.responsavel || '',
+        TecnicoCNPJ: p.cnpj ? 'CNPJ ' + String(p.cnpj).replace(/^cnpj\s*/i, '') : '',
+      },
     })),
-    gerais: c.gerais.map(semMeta),
-    cliente: so(dados.cliente(c.os.ClienteID), ['Nome', 'CNPJ', 'Rua', 'Numero', 'Complemento', 'Bairro', 'Cidade', 'UF', 'CEP']),
-    perfil: dados.perfil(),
   };
 }
 
-export const impressaoVia = (c) => impressao(dadosVia(c));
+/** Versões das imagens que o documento usa (as que entram na impressão e na foto). */
+export function versoesUsadas(documento, entrada, versoes = versoesAtuais()) {
+  if (documento === 'via') return { logo: versoes.logo, assinatura: versoes.assinatura };
+  const usados = {};
+  let assinatura = '';
+  entrada.certificados.forEach((x) => {
+    usados[x.modelo] = versoes.modelos[x.modelo] || null;
+    if (x.assinado) assinatura = versoes.assinatura;
+  });
+  return { assinatura, modelos: usados };
+}
+
+/** Impressão (resumo) do documento: muda quando o que sai no PDF muda, inclusive uma imagem trocada. */
+export const impressaoDe = (entrada, imagens) => impressao({ entrada, imagens });
 
 /**
- * Situação dos arquivos de uma OS (c = dados.osCompleta): via desatualizada? algum certificado desatualizado?
- * Sem impressão guardada (PDF antigo ou importado) não há como saber: não avisa.
+ * Situação atual de um documento da OS: { documento, entrada, imagens, impressao, ultimo, modificado }.
+ * ultimo: { em, impressao } do último compartilhamento (ou null).
  */
-export function arquivosDesatualizados(c) {
-  if (ehImportada(c.os)) return { via: false, certificados: false };
-  const via = !!(c.os.OsLink && c.os.OsImpressao && c.os.OsImpressao !== impressaoVia(c));
-  const com = itensComCertificado(c);
-  const certificados = com.some(({ item, equipamento }) => item.CertificadoLink && item.CertificadoImpressao
-    && item.CertificadoImpressao !== impressao(dadosCertificado(c, item, equipamento)))
-    // equipamento que passou a ter certificado (ou deixou de ter) depois da geração
-    || (com.some(({ item }) => item.CertificadoImpressao) && (com.some(({ item }) => !item.CertificadoLink)
-      || c.itens.some(({ item }) => item.CertificadoLink && !com.some((x) => x.item.ID === item.ID))));
-  return { via, certificados };
+export function situacaoDocumento(c, documento) {
+  const entrada = documento === 'via' ? entradaVia(c) : entradaCertificados(c);
+  const imagens = versoesUsadas(documento, entrada);
+  const imp = impressaoDe(entrada, imagens);
+  const ultimo = ((c.os.compartilhado || {})[documento]) || null;
+  return { documento, entrada, imagens, impressao: imp, ultimo, modificado: !!(ultimo && ultimo.impressao !== imp) };
 }
 
-/** Parâmetros de gerarViaOS: a via em PDF e a impressão dos dados, com o carregando na tela. */
-export async function paramsVia(id) {
-  mostrarCarregando();
-  try {
-    const c = dados.osCompleta(id);
-    if (!c) throw new Error('OS não encontrada.');
-    return { id, pdf: await pdfDaOS(id), impressao: impressaoVia(c) };
-  } finally {
-    esconderCarregando();
-  }
+// ---------- Geração ----------
+
+const arquivoDe = (bytes, nome) => new File([bytes], nome, { type: 'application/pdf' });
+const dataDe = (iso) => (iso ? formatarData(new Date(iso)) : formatarData(hojeMeioDia()));
+
+/** Via da OS em PDF (File). em: data do compartilhamento (histórico) ou vazio (hoje). */
+export async function pdfVia(entrada, imagens, em = '') {
+  const [pm, logo, assinatura] = await Promise.all([pdfMake(), imagemPng(imagens.logo), imagemPng(imagens.assinatura)]);
+  const tiposComCert = new Set(entrada.itens.filter((x) => x.certificado && x.equipamento).map((x) => x.equipamento.Tipo));
+  const doc = await montarPdfOS((def) => pm.createPdf(def), {
+    os: entrada.os,
+    itens: entrada.itens.map((x) => ({ item: x.item, procs: x.procs, equipamento: x.equipamento })),
+    gerais: entrada.gerais,
+    cliente: entrada.cliente,
+    perfil: entrada.perfil,
+    geraCertificado: (t) => tiposComCert.has(t),
+    logo,
+    assinatura,
+    emitidaEm: dataDe(em),
+  });
+  const nome = limparNome('OS ' + entrada.os.Numero + ' - ' + entrada.os.ClienteNome + ' - ' + String(entrada.os.DataExpedicao).replace(/\//g, '-')) + '.pdf';
+  return arquivoDe(await doc.getBuffer(), nome);
 }
 
-/** Parâmetros de gerarCertificadosOS: os certificados em PDF e suas impressões, com o carregando na tela. */
-export async function paramsCertificados(id) {
-  mostrarCarregando();
-  try {
-    const { pdfs, impressoes } = await certificadosDaOS(id);
-    return { id, certificados: pdfs, impressoes };
-  } finally {
-    esconderCarregando();
+/** Certificados em PDF (File cada um). soItem: só o certificado desse equipamento (para abrir). */
+export async function pdfsCertificados(entrada, imagens, soItem = '') {
+  const pm = await pdfMake();
+  const lista = entrada.certificados.filter((x) => !soItem || x.itemId === soItem);
+  const arquivos = [];
+  for (const x of lista) {
+    const [m, assinatura] = await Promise.all([
+      modeloCertificado((imagens.modelos || {})[x.modelo], x.modelo),
+      x.assinado ? imagemPng(imagens.assinatura) : '',
+    ]);
+    // O texto do certificado sai sempre em negrito (pedido do usuário), qualquer que seja o modelo.
+    const modelo = { ...m.modelo, campos: (m.modelo.campos || []).map((cp) => (/\{\{Texto\}\}/.test(cp.texto) ? { ...cp, negrito: true } : cp)) };
+    const def = definicaoCertificado(modelo, { valores: x.valores, fundo: m.fundo, assinatura, titulo: 'Certificado ' + x.tipo + ' - OS ' + x.numero });
+    arquivos.push(arquivoDe(await pm.createPdf(def).getBuffer(), x.arquivo));
   }
+  return arquivos;
+}
+
+/** Os PDFs de um documento (todos os certificados, ou só um com soItem). */
+export function gerarDocumento(documento, entrada, imagens, { em = '', soItem = '' } = {}) {
+  return documento === 'via' ? pdfVia(entrada, imagens, em).then((f) => [f]) : pdfsCertificados(entrada, imagens, soItem);
 }

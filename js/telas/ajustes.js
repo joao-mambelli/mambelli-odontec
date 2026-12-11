@@ -3,19 +3,18 @@
  * 15b/15c. Novo e editar tipo, 26/27. Novo e editar procedimento.
  */
 import * as dados from '../dados.js';
+import { executar } from '../acoes.js';
 import { tentar, ir, voltar } from '../app.js';
 import {
   esc, icone, cabecalho, chip, aviso, pegarAviso, avisarNaProxima, abrirFolha, mostrarErro, barraInferior, VERSAO_APP,
   foto,
 } from '../ui.js';
-import { pedir } from '../api.js';
 import {
   textoMeses, CAMPOS_MODELO, formatarReais, numeroValor, valorDigitadoValido, textoUnidade,
   mascaraCnpj, mascaraTelefone, mascaraCep, soDigitos, TEXTO_MODELO_PADRAO, preencherTextoModelo, textoComOS, gravarIdentificacao,
   maiusculas,
 } from '../regras.js';
 import { escolhaGarantia, ligarGarantia, estadoGarantia, escolhaValidade, ligarValidade, redesenharMantendo } from './comum.js';
-import { esquecerImagensPdf } from '../gerar-pdf.js';
 import { escolherTipoNoRascunho, voltarAoRascunho } from './form-equipamento.js';
 
 function contagem(n) {
@@ -77,9 +76,9 @@ export function telaAjustes({ raiz }) {
       </div>
       <div class="cartao lista-agrupada">
         ${tipos.map((t) => {
-          const n = dados.equipamentosDoTipo(t.Nome).filter((e) => !e.ExcluidoEm).length;
+          const n = dados.nEquipamentosDoTipo(t.Nome);
           const np = dados.procedimentosDoTipo(t.Nome).length;
-          const detalhe = [contagem(n), np + (np === 1 ? ' procedimento' : ' procedimentos')].join(' · ');
+          const detalhe = [n === null ? '' : contagem(n), np + (np === 1 ? ' procedimento' : ' procedimentos')].filter(Boolean).join(' · ');
           return `<a href="#/ajustes/tipo/${encodeURIComponent(t.Nome)}" class="linha-agrupada">
             <div class="linha-agrupada-textos"><span class="t">${esc(t.Nome)}</span><span class="d">${esc(detalhe)}</span></div>
             ${t.GeraCertificado ? '<span class="selo-texto">CERTIFICADO</span>' : ''}
@@ -137,6 +136,28 @@ const MASCARAS = {
 const MAIUSC_PERFIL = new Set(['nome', 'responsavel', 'rua', 'numero', 'bairro', 'complemento', 'cidade', 'uf']);
 const imagens = { logo: null, assinatura: null };
 
+/**
+ * A imagem guardada no banco tem até 1000 px de lado (o PDF usa até 800): fotos do celular, que passam de
+ * 1 MB, ficam pequenas o bastante para um documento do Firestore. PNG continua PNG (transparência da assinatura).
+ */
+function reduzirImagem(arquivo) {
+  return new Promise((ok, erro) => {
+    const url = URL.createObjectURL(arquivo);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const escala = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * escala));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * escala));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      ok(arquivo.type === 'image/jpeg' ? canvas.toDataURL('image/jpeg', 0.88) : canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); erro(new Error('Imagem inválida.')); };
+    img.src = url;
+  });
+}
+
 export function telaAjustesPerfil({ raiz }) {
   let avisoTexto = pegarAviso();
   const estado = { ...dados.perfil() };
@@ -148,9 +169,9 @@ export function telaAjustesPerfil({ raiz }) {
   let dicaCep = 'Preenchimento automático por CEP';
 
   function blocoImagem(qual, titulo, dica, tem) {
-    const img = imagens[qual];
+    const img = imagens[qual] && imagens[qual].hash === estado[qual] ? imagens[qual].src : '';
     return `<div class="cartao bloco-imagem">
-      <div class="bloco-imagem-vista">${img ? `<img src="data:${esc(img.tipo)};base64,${img.base64}" alt="${qual === 'logo' ? 'Logo' : 'Assinatura'} atual">` : `<span class="mudo">${tem ? 'Carregando…' : 'Nenhuma imagem'}</span>`}</div>
+      <div class="bloco-imagem-vista">${img ? `<img src="${esc(img)}" alt=""${qual === 'logo' ? 'Logo' : 'Assinatura'} atual">` : `<span class="mudo">${tem ? 'Carregando…' : 'Nenhuma imagem'}</span>`}</div>
       <div class="bloco-imagem-textos"><span class="t">${titulo}</span><span class="d">${dica}</span>
         <label class="btn-peq">${icone.mais(16)}${tem ? 'Trocar' : 'Enviar'}<input type="file" accept="image/png,image/jpeg" hidden data-imagem="${qual}"></label>
       </div>
@@ -177,8 +198,8 @@ export function telaAjustesPerfil({ raiz }) {
         <div class="grade-3-1">${campoPerfil('rua')}${campoPerfil('numero')}</div>
         <div class="grade-2">${campoPerfil('bairro')}${campoPerfil('complemento')}</div>
         <div class="grade-3-1">${campoPerfil('cidade')}${campoPerfil('uf', 'maxlength="2"')}</div>
-        ${blocoImagem('logo', 'Logo <span class="opc">(opcional)</span>', 'Aparece nas vias das OS.', estado.temLogo)}
-        ${blocoImagem('assinatura', 'Assinatura <span class="opc">(opcional)</span>', 'Aparece nos documentos assinados.', estado.temAssinatura)}
+        ${blocoImagem('logo', 'Logo <span class="opc">(opcional)</span>', 'Aparece nas vias das OS.', !!estado.logo)}
+        ${blocoImagem('assinatura', 'Assinatura <span class="opc">(opcional)</span>', 'Aparece nos documentos assinados.', !!estado.assinatura)}
       </main>`, { rodape: '<div class="rodape-acao"><button type="button" class="btn btn-primario" data-salvar>Salvar perfil</button></div>' });
     raiz.querySelectorAll('[data-pf]').forEach((i) => i.addEventListener('input', () => {
       const m = MASCARAS[i.dataset.pf];
@@ -227,11 +248,11 @@ export function telaAjustesPerfil({ raiz }) {
 
   async function carregarImagens() {
     for (const qual of ['logo', 'assinatura']) {
-      const tem = qual === 'logo' ? estado.temLogo : estado.temAssinatura;
-      if (!tem || imagens[qual]) continue;
+      const hash = estado[qual];
+      if (!hash || (imagens[qual] && imagens[qual].hash === hash)) continue;
       try {
-        const r = await pedir('imagemPerfil', { qual });
-        if (r && r.base64) { imagens[qual] = r; redesenharMantendo(raiz, desenhar); }
+        const r = await dados.imagem(hash);
+        if (r && r.dados) { imagens[qual] = { hash, src: r.dados }; redesenharMantendo(raiz, desenhar); }
       } catch (e) { /* sem prévia; o resto da tela funciona */ }
     }
   }
@@ -239,18 +260,18 @@ export function telaAjustesPerfil({ raiz }) {
   async function enviar(qual, arquivo) {
     if (!arquivo) return;
     if (!['image/png', 'image/jpeg'].includes(arquivo.type)) return mostrarErro('Use uma imagem PNG ou JPG.', 'Formato não aceito');
-    if (arquivo.size > 2 * 1024 * 1024) return mostrarErro('A imagem precisa ter até 2 MB.', 'Imagem grande demais');
-    const base64 = await new Promise((ok, erro) => {
-      const leitor = new FileReader();
-      leitor.onload = () => ok(String(leitor.result).split(',')[1]);
-      leitor.onerror = erro;
-      leitor.readAsDataURL(arquivo);
-    });
-    const ok = await tentar(() => dados.executar('enviarImagem', { qual, base64, tipo: arquivo.type }));
+    if (arquivo.size > 10 * 1024 * 1024) return mostrarErro('A imagem precisa ter até 10 MB.', 'Imagem grande demais');
+    let imagem;
+    try {
+      imagem = await reduzirImagem(arquivo);
+    } catch (e) {
+      return mostrarErro('Não foi possível ler a imagem. Use outra PNG ou JPG.', 'Imagem inválida');
+    }
+    let r;
+    const ok = await tentar(async () => { r = await executar('enviarImagem', { qual, base64: imagem.split(',')[1], tipo: arquivo.type }); });
     if (!ok) return;
-    imagens[qual] = { base64, tipo: arquivo.type };
-    esquecerImagensPdf();
-    if (qual === 'logo') estado.temLogo = true; else estado.temAssinatura = true;
+    estado[qual] = r.hash;
+    imagens[qual] = { hash: r.hash, src: imagem };
     avisoTexto = (qual === 'logo' ? 'Logo' : 'Assinatura') + ' atualizada. Vale para os próximos PDFs.';
     redesenharMantendo(raiz, desenhar);
   }
@@ -264,7 +285,7 @@ export function telaAjustesPerfil({ raiz }) {
       const v = String(estado[k] || '').trim();
       perfil[k] = MAIUSC_PERFIL.has(k) ? maiusculas(v) : v;
     });
-    const ok = await tentar(() => dados.executar('salvarPerfil', { perfil }));
+    const ok = await tentar(() => executar('salvarPerfil', { perfil }));
     if (!ok) return;
     inicial = fotoPerfil();
     avisoTexto = 'Perfil salvo. Vale para os próximos PDFs.';
@@ -354,7 +375,7 @@ export function telaProcedimento({ id, busca, raiz }) {
       Ativo: estado.Ativo,
     };
     if (!novo) procedimento.ID = original.ID;
-    const ok = await tentar(() => dados.executar('salvarProcedimento', { procedimento }));
+    const ok = await tentar(() => executar('salvarProcedimento', { procedimento }));
     if (!ok) return;
     avisarNaProxima(novo ? 'Procedimento cadastrado.' : 'Alterações salvas.');
     voltar('ajustes/procedimentos');
@@ -376,7 +397,7 @@ export function telaTipo({ id, busca, raiz }) {
   const doCadastro = novo && busca && busca.get('voltar') === 'equipamento';
   const pai = doCadastro ? 'equipamentos/novo' : 'ajustes';
   const procsDoTipo = novo ? [] : dados.procedimentosDoTipo(original.Nome, { inativos: true });
-  const qtd = novo ? 0 : dados.equipamentosDoTipo(original.Nome).length;
+  const qtd = novo ? 0 : (dados.infoTipo(original.Nome).tem ? 1 : 0);
   const estado = novo
     ? { nome: '', cert: true, texto: maiusculas(TEXTO_MODELO_PADRAO) }
     : {
@@ -389,7 +410,7 @@ export function telaTipo({ id, busca, raiz }) {
   let cursor = null;
 
   function exemplo() {
-    const e = (!novo && dados.equipamentosDoTipo(original.Nome).find((x) => x.Marca)) || {
+    const e = (!novo && dados.infoTipo(original.Nome).exemplo) || {
       Marca: 'Cristofoli', Modelo: 'Vitale 12', NumeroSerie: gravarIdentificacao('ns', '12345'),
     };
     return maiusculas(textoComOS(preencherTextoModelo(estado.texto, { ...e, Tipo: estado.nome || 'equipamento' }), dados.proximaOS()));
@@ -488,7 +509,7 @@ export function telaTipo({ id, busca, raiz }) {
       TextoModelo: estado.cert ? maiusculas(estado.texto).trim() : (original ? original.TextoModelo : ''),
     };
     if (!novo) tipo.NomeOriginal = original.Nome;
-    const ok = await tentar(() => dados.executar('salvarTipo', { tipo }));
+    const ok = await tentar(() => executar('salvarTipo', { tipo }));
     if (!ok) return;
     if (doCadastro) {
       escolherTipoNoRascunho(nome);
@@ -508,7 +529,7 @@ export function telaTipo({ id, busca, raiz }) {
     f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
     f.el.querySelector('[data-sim]').addEventListener('click', async () => {
       f.fechar();
-      const ok = await tentar(() => dados.executar('excluirTipo', { nome: original.Nome }));
+      const ok = await tentar(() => executar('excluirTipo', { nome: original.Nome }));
       if (ok) {
         avisarNaProxima('Tipo ' + original.Nome + ' excluído.');
         ir('ajustes', { substituir: true });
