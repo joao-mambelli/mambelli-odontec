@@ -1,0 +1,9 @@
+{
+  "name": "mambelli-odontec",
+  "private": true,
+  "type": "module",
+  "description": "App (PWA) de clientes, equipamentos, manutenções e certificados. Sem etapa de construção: os arquivos são publicados como estão (o pdfmake vai copiado em js/vendor).",
+  "scripts": {
+    "test": "node --test testes/*.test.mjs"
+  }
+}

@@ -1,0 +1,12 @@
+# Segredos e configurações locais: nunca vão para o repositório.
+segredos/
+*.chave
+backend/Configurar.js
+backend/.clasp.json
+.clasprc.json
+
+# Ferramentas locais
+node_modules/
+.claude/
+.vscode/
+*.log

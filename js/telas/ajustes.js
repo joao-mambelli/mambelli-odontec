@@ -1,0 +1,520 @@
+/**
+ * Telas 15. Ajustes em 3 abas (Tipos de equipamento, Procedimentos, Perfil),
+ * 15b/15c. Novo e editar tipo, 26/27. Novo e editar procedimento.
+ */
+import * as dados from '../dados.js';
+import { tentar, ir, voltar } from '../app.js';
+import {
+  esc, icone, cabecalho, chip, aviso, pegarAviso, avisarNaProxima, abrirFolha, mostrarErro, barraInferior, VERSAO_APP,
+  foto,
+} from '../ui.js';
+import { pedir } from '../api.js';
+import {
+  textoMeses, CAMPOS_MODELO, formatarReais, numeroValor, valorDigitadoValido, textoUnidade,
+  mascaraCnpj, mascaraTelefone, mascaraCep, soDigitos, TEXTO_MODELO_PADRAO, preencherTextoModelo, textoComOS, gravarIdentificacao,
+  maiusculas,
+} from '../regras.js';
+import { escolhaGarantia, ligarGarantia, estadoGarantia, escolhaValidade, ligarValidade, redesenharMantendo } from './comum.js';
+import { esquecerImagensPdf } from '../gerar-pdf.js';
+import { escolherTipoNoRascunho, voltarAoRascunho } from './form-equipamento.js';
+
+function contagem(n) {
+  if (!n) return 'nenhum equipamento';
+  return n + (n === 1 ? ' equipamento' : ' equipamentos');
+}
+
+const ABAS = [
+  ['ajustes', 'Tipos de equipamento'],
+  ['ajustes/procedimentos', 'Procedimentos'],
+  ['ajustes/perfil', 'Perfil'],
+];
+
+function moldura(ativa, conteudo, { rodape = '' } = {}) {
+  return `<div class="tela">
+    <header class="cab-principal cab-centro"><h1>Ajustes</h1><span class="versao-app">Versão ${VERSAO_APP}</span></header>
+    <nav class="abas-topo" aria-label="Seções de ajustes">
+      ${ABAS.map(([rota, rot]) => `<a href="#/${rota}" class="aba-topo${rota === ativa ? ' sel' : ''}"${rota === ativa ? ' aria-current="page"' : ''}>${rot}</a>`).join('')}
+    </nav>
+    ${conteudo}
+    ${rodape}
+    ${barraInferior('ajustes')}
+  </div>`;
+}
+
+function resumoProc(p) {
+  const ond = p.Tipo || 'Geral';
+  const valor = p.ValorPadrao !== '' && p.ValorPadrao !== null && p.ValorPadrao !== undefined
+    ? formatarReais(p.ValorPadrao) + ' por ' + textoUnidade(p.Unidade) : 'Sem valor padrão · por ' + textoUnidade(p.Unidade);
+  const g = Number(p.GarantiaPadraoMeses) || 0;
+  const v = p.Tipo ? Number(p.ValidadePadraoMeses) || 0 : 0;
+  return [ond, valor, g ? 'garantia ' + textoMeses(g) : '', v ? 'validade ' + textoMeses(v) : ''].filter(Boolean).join(' · ');
+}
+
+/** Título de um grupo da lista de procedimentos, com o botão de adicionar já no grupo. */
+function cabGrupo(titulo, href, rotulo) {
+  return `<div class="secao-cab cab-grupo-proc">
+    <h2 class="secao-titulo">${titulo}</h2>
+    <a href="${href}" class="btn-peq btn-adicionar" aria-label="${esc(rotulo)}">${icone.mais(16)}Adicionar</a>
+  </div>`;
+}
+
+function linhaProcedimento(p) {
+  const ativo = dados.procAtivo(p);
+  return `<a href="#/ajustes/procedimento/${esc(p.ID)}" class="linha-agrupada${ativo ? '' : ' inativa'}">
+    <div class="linha-agrupada-textos"><span class="t">${esc(p.Nome)}</span><span class="d">${esc(resumoProc(p))}</span></div>
+    ${ativo ? '' : '<span class="selo-texto">DESATIVADO</span>'}
+    ${icone.seta()}
+  </a>`;
+}
+
+export function telaAjustes({ raiz }) {
+  const avisoTexto = pegarAviso();
+  const tipos = dados.tipos();
+  raiz.innerHTML = moldura('ajustes', `<main class="conteudo">
+      ${aviso(avisoTexto)}
+      <div class="secao-cab">
+        <a href="#/ajustes/tipo/novo" class="btn-peq">${icone.mais(16)}Novo tipo</a>
+      </div>
+      <div class="cartao lista-agrupada">
+        ${tipos.map((t) => {
+          const n = dados.equipamentosDoTipo(t.Nome).filter((e) => !e.ExcluidoEm).length;
+          const np = dados.procedimentosDoTipo(t.Nome).length;
+          const detalhe = [contagem(n), np + (np === 1 ? ' procedimento' : ' procedimentos')].join(' · ');
+          return `<a href="#/ajustes/tipo/${encodeURIComponent(t.Nome)}" class="linha-agrupada">
+            <div class="linha-agrupada-textos"><span class="t">${esc(t.Nome)}</span><span class="d">${esc(detalhe)}</span></div>
+            ${t.GeraCertificado ? '<span class="selo-texto">CERTIFICADO</span>' : ''}
+          </a>`;
+        }).join('') || '<p class="vazio vazio-peq">Nenhum tipo cadastrado.</p>'}
+      </div>
+    </main>`);
+  return { pai: 'os' };
+}
+
+export function telaAjustesProcedimentos({ raiz }) {
+  const avisoTexto = pegarAviso();
+  const todos = dados.procedimentos();
+  const gerais = todos.filter((p) => !p.Tipo);
+  // Todo tipo aparece, mesmo sem procedimentos (título com a lista vazia).
+  const porTipo = dados.nomesTipos().map((t) => [t, todos.filter((p) => p.Tipo === t)]);
+  raiz.innerHTML = moldura('ajustes/procedimentos', `<main class="conteudo">
+      ${aviso(avisoTexto)}
+      <section aria-label="Procedimentos gerais" class="secao-lista">
+        ${cabGrupo('Gerais', '#/ajustes/procedimento/novo', 'Adicionar procedimento geral')}
+        <div class="cartao lista-agrupada">${gerais.map(linhaProcedimento).join('') || '<p class="vazio vazio-peq">Nenhum procedimento geral.</p>'}</div>
+      </section>
+      ${porTipo.map(([t, l]) => `<section class="secao-lista" aria-label="Procedimentos de ${esc(t)}">
+        ${cabGrupo(esc(t), '#/ajustes/procedimento/novo?tipo=' + encodeURIComponent(t), 'Adicionar procedimento de ' + t)}
+        <div class="cartao lista-agrupada">${l.map(linhaProcedimento).join('') || `<p class="vazio vazio-peq">Nenhum procedimento de ${esc(t)}.</p>`}</div>
+      </section>`).join('')}
+      ${porTipo.some(([, l]) => l.length) ? '' : '<p class="dica">Nenhum tipo de equipamento tem procedimentos próprios ainda.</p>'}
+    </main>`);
+  return { pai: 'os' };
+}
+
+// [chave, rótulo, tipo, teclado, obrigatório, exemplo]. O endereço fica separado como no cadastro de cliente.
+const CAMPOS_PERFIL = [
+  ['nome', 'Nome da empresa', 'text', '', true, ''],
+  ['cnpj', 'CNPJ', 'text', 'numeric', true, ''],
+  ['responsavel', 'Responsável técnico', 'text', '', true, ''],
+  ['telefone', 'Telefone', 'tel', 'tel', false, ''],
+  ['whatsapp', 'WhatsApp', 'tel', 'tel', false, ''],
+  ['email', 'E-mail', 'email', 'email', false, ''],
+  ['cep', 'CEP', 'text', 'numeric', false, '00000-000'],
+  ['rua', 'Logradouro', 'text', '', false, 'Ex.: RUA DAS FLORES'],
+  ['numero', 'Nº', 'text', '', false, 'Ex.: 123'],
+  ['bairro', 'Bairro', 'text', '', false, 'Ex.: CENTRO'],
+  ['complemento', 'Complemento', 'text', '', false, 'Ex.: SALA 4'],
+  ['cidade', 'Cidade', 'text', '', false, 'Ex.: CAMPINAS'],
+  ['uf', 'UF', 'text', '', false, 'Ex.: SP'],
+];
+const MASCARAS = {
+  cnpj: mascaraCnpj, telefone: mascaraTelefone, whatsapp: mascaraTelefone, cep: mascaraCep,
+  uf: (v) => maiusculas(v).replace(/[^A-Z]/g, '').slice(0, 2),
+};
+// Campos sempre em caixa alta (pedido do usuário).
+const MAIUSC_PERFIL = new Set(['nome', 'responsavel', 'rua', 'numero', 'bairro', 'complemento', 'cidade', 'uf']);
+const imagens = { logo: null, assinatura: null };
+
+export function telaAjustesPerfil({ raiz }) {
+  let avisoTexto = pegarAviso();
+  const estado = { ...dados.perfil() };
+  MAIUSC_PERFIL.forEach((k) => { estado[k] = maiusculas(estado[k] || ''); });
+  // Só os campos digitados contam como alteração (logo e assinatura são enviadas na hora).
+  const fotoPerfil = () => foto(CAMPOS_PERFIL.map(([k]) => String(estado[k] || '')));
+  let inicial = fotoPerfil();
+  let cepBuscado = soDigitos(estado.cep);
+  let dicaCep = 'Preenchimento automático por CEP';
+
+  function blocoImagem(qual, titulo, dica, tem) {
+    const img = imagens[qual];
+    return `<div class="cartao bloco-imagem">
+      <div class="bloco-imagem-vista">${img ? `<img src="data:${esc(img.tipo)};base64,${img.base64}" alt="${qual === 'logo' ? 'Logo' : 'Assinatura'} atual">` : `<span class="mudo">${tem ? 'Carregando…' : 'Nenhuma imagem'}</span>`}</div>
+      <div class="bloco-imagem-textos"><span class="t">${titulo}</span><span class="d">${dica}</span>
+        <label class="btn-peq">${icone.mais(16)}${tem ? 'Trocar' : 'Enviar'}<input type="file" accept="image/png,image/jpeg" hidden data-imagem="${qual}"></label>
+      </div>
+    </div>`;
+  }
+
+  /** Um campo do perfil. No endereço (todo opcional) o "(opcional)" vai no título da seção. */
+  function campoPerfil(k, extra = '') {
+    const [, rot, tipo, modo, obrig, marcador] = CAMPOS_PERFIL.find((c) => c[0] === k);
+    const endereco = ['cep', 'rua', 'numero', 'bairro', 'complemento', 'cidade', 'uf'].includes(k);
+    return `<div class="grupo">
+          <label for="pf-${k}" class="rot">${rot}${obrig || endereco ? '' : ' <span class="opc">(opcional)</span>'}</label>
+          <input id="pf-${k}" class="campo${MAIUSC_PERFIL.has(k) ? ' maiusc' : ''}" type="${tipo}"${modo ? ` inputmode="${modo}"` : ''}${marcador ? ` placeholder="${esc(marcador)}"` : ''} value="${esc(estado[k] || '')}" data-pf="${k}" autocomplete="off" ${extra}>
+        </div>`;
+  }
+
+  function desenhar() {
+    raiz.innerHTML = moldura('ajustes/perfil', `<main class="conteudo form">
+        ${aviso(avisoTexto)}
+        ${['nome', 'cnpj', 'responsavel', 'telefone', 'whatsapp', 'email'].map((k) => campoPerfil(k)).join('')}
+        <h2 class="secao">Endereço <span class="opc">(opcional)</span></h2>
+        <div class="grade-2">${campoPerfil('cep')}
+          <div class="dica-lado"><span class="dica" id="dica-cep" aria-live="polite">${esc(dicaCep)}</span></div></div>
+        <div class="grade-3-1">${campoPerfil('rua')}${campoPerfil('numero')}</div>
+        <div class="grade-2">${campoPerfil('bairro')}${campoPerfil('complemento')}</div>
+        <div class="grade-3-1">${campoPerfil('cidade')}${campoPerfil('uf', 'maxlength="2"')}</div>
+        ${blocoImagem('logo', 'Logo <span class="opc">(opcional)</span>', 'Aparece nas vias das OS.', estado.temLogo)}
+        ${blocoImagem('assinatura', 'Assinatura <span class="opc">(opcional)</span>', 'Aparece nos documentos assinados.', estado.temAssinatura)}
+      </main>`, { rodape: '<div class="rodape-acao rodape-borda"><button type="button" class="btn btn-primario" data-salvar>Salvar perfil</button></div>' });
+    raiz.querySelectorAll('[data-pf]').forEach((i) => i.addEventListener('input', () => {
+      const m = MASCARAS[i.dataset.pf];
+      if (m) { const v = m(i.value); if (v !== i.value) i.value = v; }
+      estado[i.dataset.pf] = i.value;
+      if (i.dataset.pf === 'cep') buscarCep();
+    }));
+    raiz.querySelectorAll('[data-imagem]').forEach((i) => i.addEventListener('change', () => enviar(i.dataset.imagem, i.files[0])));
+    raiz.querySelector('[data-salvar]').addEventListener('click', salvar);
+  }
+
+  /**
+   * Preenche rua, bairro, cidade e UF pelo ViaCEP (serviço público e gratuito), como no cadastro
+   * de cliente. O cursor vai para o número.
+   */
+  async function buscarCep() {
+    const cep = soDigitos(estado.cep);
+    if (cep.length !== 8 || cep === cepBuscado) return;
+    cepBuscado = cep;
+    const dica = () => raiz.querySelector('#dica-cep');
+    dicaCep = 'Buscando o endereço…';
+    if (dica()) dica().textContent = dicaCep;
+    try {
+      const r = await fetch('https://viacep.com.br/ws/' + cep + '/json/');
+      const j = await r.json();
+      if (soDigitos(estado.cep) !== cep) return; // o CEP mudou enquanto buscava
+      if (j.erro) {
+        dicaCep = 'CEP não encontrado. Confira o número ou preencha o endereço.';
+      } else {
+        estado.rua = maiusculas(j.logradouro || estado.rua);
+        estado.bairro = maiusculas(j.bairro || estado.bairro);
+        estado.cidade = maiusculas(j.localidade || estado.cidade);
+        estado.uf = maiusculas(j.uf || estado.uf);
+        dicaCep = 'Agora preencha o número e complemento';
+        redesenharMantendo(raiz, desenhar);
+        const num = raiz.querySelector('#pf-numero');
+        if (num && !estado.numero) num.focus();
+        return;
+      }
+    } catch (e) {
+      dicaCep = 'Não foi possível buscar o CEP agora. Preencha o endereço.';
+      cepBuscado = '';
+    }
+    if (dica()) dica().textContent = dicaCep;
+  }
+
+  async function carregarImagens() {
+    for (const qual of ['logo', 'assinatura']) {
+      const tem = qual === 'logo' ? estado.temLogo : estado.temAssinatura;
+      if (!tem || imagens[qual]) continue;
+      try {
+        const r = await pedir('imagemPerfil', { qual });
+        if (r && r.base64) { imagens[qual] = r; redesenharMantendo(raiz, desenhar); }
+      } catch (e) { /* sem prévia; o resto da tela funciona */ }
+    }
+  }
+
+  async function enviar(qual, arquivo) {
+    if (!arquivo) return;
+    if (!['image/png', 'image/jpeg'].includes(arquivo.type)) return mostrarErro('Use uma imagem PNG ou JPG.', 'Formato não aceito');
+    if (arquivo.size > 2 * 1024 * 1024) return mostrarErro('A imagem precisa ter até 2 MB.', 'Imagem grande demais');
+    const base64 = await new Promise((ok, erro) => {
+      const leitor = new FileReader();
+      leitor.onload = () => ok(String(leitor.result).split(',')[1]);
+      leitor.onerror = erro;
+      leitor.readAsDataURL(arquivo);
+    });
+    const ok = await tentar(() => dados.executar('enviarImagem', { qual, base64, tipo: arquivo.type }));
+    if (!ok) return;
+    imagens[qual] = { base64, tipo: arquivo.type };
+    esquecerImagensPdf();
+    if (qual === 'logo') estado.temLogo = true; else estado.temAssinatura = true;
+    avisoTexto = (qual === 'logo' ? 'Logo' : 'Assinatura') + ' atualizada. Vale para os próximos PDFs.';
+    redesenharMantendo(raiz, desenhar);
+  }
+
+  async function salvar() {
+    if (!String(estado.nome || '').trim()) return mostrarErro('Escreva o nome da empresa.', 'Falta o nome');
+    if (!String(estado.responsavel || '').trim()) return mostrarErro('Escreva o nome do responsável técnico.', 'Falta o responsável');
+    if (!String(estado.cnpj || '').trim()) return mostrarErro('Escreva o CNPJ.', 'Falta o CNPJ');
+    const perfil = {};
+    CAMPOS_PERFIL.forEach(([k]) => {
+      const v = String(estado[k] || '').trim();
+      perfil[k] = MAIUSC_PERFIL.has(k) ? maiusculas(v) : v;
+    });
+    const ok = await tentar(() => dados.executar('salvarPerfil', { perfil }));
+    if (!ok) return;
+    inicial = fotoPerfil();
+    avisoTexto = 'Perfil salvo. Vale para os próximos PDFs.';
+    redesenharMantendo(raiz, desenhar);
+  }
+
+  desenhar();
+  carregarImagens();
+  return { pai: 'os', alterado: () => fotoPerfil() !== inicial };
+}
+
+export function telaProcedimento({ id, busca, raiz }) {
+  const novo = id === 'novo';
+  // Aberto pelo "Adicionar" de um tipo: já vem com o tipo marcado.
+  const tipoInicial = novo && busca && busca.get('tipo') && dados.tipo(busca.get('tipo')) ? busca.get('tipo') : '';
+  const original = novo ? null : dados.procedimento(id);
+  if (!novo && !original) {
+    raiz.innerHTML = `<div class="tela">${cabecalho('Procedimento')}<main class="conteudo"><p class="vazio">Procedimento não encontrado.</p></main></div>`;
+    return { pai: 'ajustes/procedimentos' };
+  }
+  const estado = novo
+    ? {
+      Nome: '', geral: !tipoInicial, Tipo: tipoInicial || '', Unidade: 'vez', valorTxt: '', DescricaoPadrao: '', Ativo: true,
+      ...estadoGarantia(0, 0), meses: 0, custom: false,
+    }
+    : {
+      Nome: maiusculas(original.Nome), geral: !original.Tipo, Tipo: original.Tipo || '', Unidade: original.Unidade || 'vez',
+      valorTxt: original.ValorPadrao === '' || original.ValorPadrao === null ? '' : Number(original.ValorPadrao).toFixed(2).replace('.', ','),
+      DescricaoPadrao: original.DescricaoPadrao || '', Ativo: dados.procAtivo(original),
+      ...estadoGarantia(original.GarantiaPadraoMeses, 0),
+      meses: Number(original.ValidadePadraoMeses) || 0,
+      custom: ![0, 6, 12, 24].includes(Number(original.ValidadePadraoMeses) || 0),
+    };
+  function desenhar() {
+    raiz.innerHTML = `<div class="tela">
+      ${cabecalho(novo ? 'Novo procedimento' : 'Editar procedimento', { tituloH1: true })}
+      <main class="conteudo form">
+        <div class="grupo"><label for="nome-p" class="rot">Nome</label>
+          <input id="nome-p" class="campo maiusc" type="text" value="${esc(estado.Nome)}" placeholder="Ex.: TROCA DA BORRACHA DA PORTA" autocomplete="off"></div>
+        <div class="grupo"><span class="rot">Onde aparece</span>
+          <div class="campo-travado">${icone.cadeado()}${esc(estado.geral ? 'Geral' : estado.Tipo)}</div>
+        </div>
+        <fieldset class="grupo-fs"><legend class="rot">Cobrado por</legend>
+          <div class="linha-chips">${[['vez', 'Vez'], ['km', 'Km'], ['hora', 'Hora']].filter(([u]) => estado.geral || u !== 'km' || estado.Unidade === 'km').map(([u, r]) => chip(r, estado.Unidade === u, `data-unid="${u}"`, 'chip-bloco')).join('')}</div>
+        </fieldset>
+        <div class="grupo"><label for="valor-p" class="rot">Valor padrão por ${esc(textoUnidade(estado.Unidade))} <span class="opc">(opcional)</span></label>
+          <div class="campo campo-reais"><span aria-hidden="true">R$</span><input id="valor-p" type="text" inputmode="none" placeholder="0,00" value="${esc(estado.valorTxt)}"></div>
+</div>
+        <div class="grupo"><label for="desc-p" class="rot">Descrição padrão <span class="opc">(opcional)</span></label>
+          <input id="desc-p" class="campo" type="text" value="${esc(estado.DescricaoPadrao)}"></div>
+        <fieldset class="grupo-fs"><legend class="rot">Garantia padrão</legend>
+          ${escolhaGarantia(estado)}
+        </fieldset>
+        ${estado.geral ? '' : `<fieldset class="grupo-fs"><legend class="rot">Validade padrão</legend>
+          ${escolhaValidade(estado, false)}
+          ${estado.meses ? '<span class="dica">Utilizado para renovar a validade do equipamento.</span>' : ''}
+        </fieldset>`}
+        ${novo ? '' : `<button type="button" class="cartao linha-switch" role="switch" aria-checked="${estado.Ativo}" data-ativo>
+          <span class="linha-switch-textos"><span>Ativo</span></span>
+          <span class="switch" aria-hidden="true"><span></span></span>
+        </button>`}
+      </main>
+      <div class="rodape-acao rodape-borda"><button type="button" class="btn btn-primario" data-salvar>${novo ? 'Salvar procedimento' : 'Salvar alterações'}</button></div>
+    </div>`;
+    raiz.querySelector('#nome-p').addEventListener('input', (e) => { estado.Nome = e.target.value; });
+    raiz.querySelector('#valor-p').addEventListener('input', (e) => { estado.valorTxt = e.target.value; });
+    raiz.querySelector('#desc-p').addEventListener('input', (e) => { estado.DescricaoPadrao = e.target.value; });
+    raiz.querySelectorAll('[data-unid]').forEach((b) => b.addEventListener('click', () => { estado.Unidade = b.dataset.unid; redesenhar(); }));
+    ligarGarantia(raiz, estado, redesenhar);
+    ligarValidade(raiz, estado, redesenhar);
+    const at = raiz.querySelector('[data-ativo]');
+    if (at) at.addEventListener('click', () => { estado.Ativo = !estado.Ativo; redesenhar(); });
+    raiz.querySelector('[data-salvar]').addEventListener('click', salvar);
+  }
+
+  async function salvar() {
+    if (!estado.Nome.trim()) return mostrarErro('Escreva o nome do procedimento.', 'Falta o nome');
+    if (!valorDigitadoValido(estado.valorTxt)) return mostrarErro('Digite o valor só com números e vírgula, por exemplo 80,00.', 'Valor inválido');
+    const procedimento = {
+      Nome: maiusculas(estado.Nome).trim(),
+      Tipo: estado.geral ? '' : estado.Tipo,
+      Unidade: estado.Unidade,
+      ValorPadrao: String(estado.valorTxt).trim() === '' ? '' : numeroValor(estado.valorTxt),
+      DescricaoPadrao: estado.DescricaoPadrao.trim(),
+      GarantiaPadraoMeses: estado.gMeses,
+      ValidadePadraoMeses: estado.geral ? 0 : estado.meses,
+      Ativo: estado.Ativo,
+    };
+    if (!novo) procedimento.ID = original.ID;
+    const ok = await tentar(() => dados.executar('salvarProcedimento', { procedimento }));
+    if (!ok) return;
+    avisarNaProxima(novo ? 'Procedimento cadastrado.' : 'Alterações salvas.');
+    voltar('ajustes/procedimentos');
+  }
+
+  const inicial = foto(estado);
+  const redesenhar = () => redesenharMantendo(raiz, desenhar);
+  desenhar();
+  return { pai: 'ajustes/procedimentos', alterado: () => foto(estado) !== inicial };
+}
+
+export function telaTipo({ id, busca, raiz }) {
+  const novo = !id;
+  const original = novo ? null : dados.tipo(decodeURIComponent(id));
+  if (!novo && !original) {
+    raiz.innerHTML = `<div class="tela">${cabecalho('Editar tipo de equipamento')}<main class="conteudo"><p class="vazio">Tipo não encontrado.</p></main></div>`;
+    return { pai: 'ajustes' };
+  }
+  const doCadastro = novo && busca && busca.get('voltar') === 'equipamento';
+  const pai = doCadastro ? 'equipamentos/novo' : 'ajustes';
+  const procsDoTipo = novo ? [] : dados.procedimentosDoTipo(original.Nome, { inativos: true });
+  const qtd = novo ? 0 : dados.equipamentosDoTipo(original.Nome).length;
+  const estado = novo
+    ? { nome: '', cert: true, texto: maiusculas(TEXTO_MODELO_PADRAO) }
+    : {
+      // Com equipamentos o nome fica travado e não muda (nem para caixa alta).
+      nome: qtd ? original.Nome : maiusculas(original.Nome),
+      cert: original.GeraCertificado,
+      texto: maiusculas(original.TextoModelo || TEXTO_MODELO_PADRAO),
+    };
+  const inicial = foto(estado);
+  let cursor = null;
+
+  function exemplo() {
+    const e = (!novo && dados.equipamentosDoTipo(original.Nome).find((x) => x.Marca)) || {
+      Marca: 'Cristofoli', Modelo: 'Vitale 12', NumeroSerie: gravarIdentificacao('ns', '12345'),
+    };
+    return maiusculas(textoComOS(preencherTextoModelo(estado.texto, { ...e, Tipo: estado.nome || 'equipamento' }), dados.proximaOS()));
+  }
+
+  function desenhar() {
+    raiz.innerHTML = `<div class="tela">
+      ${cabecalho(novo ? 'Novo tipo de equipamento' : 'Editar tipo de equipamento', { voltar: doCadastro ? 'Voltar para o cadastro do equipamento' : 'Voltar' })}
+      <main class="conteudo form">
+        <h1 class="titulo-grande">${novo ? 'Novo tipo' : 'Editar tipo'}</h1>
+        ${qtd ? `<div class="grupo">
+          <span class="rot">Nome</span>
+          <div class="campo-travado">${icone.cadeado()}${esc(estado.nome)}</div>
+        </div>` : `<div class="grupo">
+          <label for="nome" class="rot">Nome do tipo</label>
+          <input id="nome" class="campo maiusc" type="text" placeholder="Ex.: SELADORA" value="${esc(estado.nome)}" autocomplete="off">
+        </div>`}
+        <div class="grupo">
+          <button type="button" class="cartao linha-switch" role="switch" aria-checked="${estado.cert}" data-cert>
+            <span>Gerar certificado</span>
+            <span class="switch" aria-hidden="true"><span></span></span>
+          </button>
+        </div>
+        ${estado.cert ? `<div class="grupo">
+          <label for="texto-modelo" class="rot">Texto modelo do certificado</label>
+          <textarea id="texto-modelo" class="campo-texto maiusc" rows="5">${esc(estado.texto)}</textarea>
+          <div class="linha-inserir">
+            <span class="dica">Inserir:</span>
+            ${CAMPOS_MODELO.map((c) => `<button type="button" class="chip-inserir" data-inserir="${esc(maiusculas(c))}">[${esc(maiusculas(c))}]</button>`).join('')}
+          </div>
+          <div class="cartao bloco-texto">
+            <span class="rot-peq">EXEMPLO</span>
+            <span data-exemplo>${esc(exemplo())}</span>
+          </div>
+        </div>` : ''}
+        ${novo ? '' : `<section aria-labelledby="tit-procs-tipo" class="secao-lista">
+          <div class="secao-cab"><h2 id="tit-procs-tipo">Procedimentos deste tipo</h2><a href="#/ajustes/procedimento/novo?tipo=${encodeURIComponent(original.Nome)}" class="btn-peq btn-adicionar">${icone.mais(16)}Adicionar</a></div>
+          <div class="cartao lista-agrupada">${procsDoTipo.map(linhaProcedimento).join('') || `<p class="vazio vazio-peq">Nenhum procedimento cadastrado para ${esc(original.Nome)}.</p>`}</div>
+        </section>`}
+        ${novo ? '' : `<div class="grupo">
+          <button type="button" class="btn btn-perigo-contorno" data-excluir ${qtd ? 'disabled' : ''}>${icone.lixeira(18)}Excluir tipo</button>
+          ${qtd ? '<span class="dica">Só dá para excluir um tipo sem equipamentos cadastrados.</span>' : ''}
+        </div>`}
+      </main>
+      <div class="rodape-acao">
+        <button type="button" class="btn btn-primario" data-salvar>${novo ? 'Salvar tipo' : 'Salvar alterações'}</button>
+      </div>
+    </div>`;
+
+    const nome = raiz.querySelector('#nome');
+    if (nome) nome.addEventListener('input', () => {
+      estado.nome = nome.value;
+      const ex = raiz.querySelector('[data-exemplo]');
+      if (ex) ex.textContent = exemplo();
+    });
+    raiz.querySelector('[data-cert]').addEventListener('click', () => {
+      estado.cert = !estado.cert;
+      redesenhar();
+    });
+    const txt = raiz.querySelector('#texto-modelo');
+    if (txt) {
+      const guardarCursor = () => { cursor = [txt.selectionStart, txt.selectionEnd]; };
+      txt.addEventListener('input', () => {
+        estado.texto = txt.value;
+        guardarCursor();
+        raiz.querySelector('[data-exemplo]').textContent = exemplo();
+      });
+      txt.addEventListener('keyup', guardarCursor);
+      txt.addEventListener('click', guardarCursor);
+      txt.addEventListener('blur', guardarCursor);
+    }
+    raiz.querySelectorAll('[data-inserir]').forEach((b) => b.addEventListener('click', () => {
+      const campo = '[' + b.dataset.inserir + ']';
+      const [ini, fim] = cursor || [estado.texto.length, estado.texto.length];
+      const antes = estado.texto.slice(0, ini);
+      const espaco = antes && !/\s$/.test(antes) ? ' ' : '';
+      estado.texto = antes + espaco + campo + estado.texto.slice(fim);
+      const pos = ini + espaco.length + campo.length;
+      cursor = [pos, pos];
+      redesenhar();
+      const novoTxt = raiz.querySelector('#texto-modelo');
+      if (novoTxt) { novoTxt.focus({ preventScroll: true }); novoTxt.setSelectionRange(pos, pos); }
+    }));
+    const exc = raiz.querySelector('[data-excluir]');
+    if (exc && !qtd) exc.addEventListener('click', confirmarExclusao);
+    raiz.querySelector('[data-salvar]').addEventListener('click', salvar);
+  }
+
+  async function salvar() {
+    const nome = qtd ? estado.nome.trim() : maiusculas(estado.nome).trim();
+    if (!nome) return mostrarErro('Escreva o nome do tipo.', 'Falta o nome');
+    if (estado.cert && !estado.texto.trim()) return mostrarErro('Escreva o texto modelo do certificado.', 'Falta o texto');
+    const tipo = {
+      Nome: nome,
+      GeraCertificado: estado.cert,
+      TextoModelo: estado.cert ? maiusculas(estado.texto).trim() : (original ? original.TextoModelo : ''),
+    };
+    if (!novo) tipo.NomeOriginal = original.Nome;
+    const ok = await tentar(() => dados.executar('salvarTipo', { tipo }));
+    if (!ok) return;
+    if (doCadastro) {
+      escolherTipoNoRascunho(nome);
+      voltarAoRascunho();
+      voltar(pai);
+      return;
+    }
+    avisarNaProxima(novo ? 'Tipo ' + nome + ' cadastrado.' : 'Alterações salvas.');
+    ir('ajustes', { substituir: true });
+  }
+
+  function confirmarExclusao() {
+    const f = abrirFolha(`<h2 id="tit-excluir-tipo" class="folha-titulo">Excluir o tipo ${esc(original.Nome)}?</h2>
+      <p class="folha-texto">Exclusão permanente.</p>
+      <button type="button" class="btn btn-perigo" data-sim>Excluir tipo</button>
+      <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-excluir-tipo' });
+    f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
+    f.el.querySelector('[data-sim]').addEventListener('click', async () => {
+      f.fechar();
+      const ok = await tentar(() => dados.executar('excluirTipo', { nome: original.Nome }));
+      if (ok) {
+        avisarNaProxima('Tipo ' + original.Nome + ' excluído.');
+        ir('ajustes', { substituir: true });
+      }
+    });
+  }
+
+  const redesenhar = () => redesenharMantendo(raiz, desenhar);
+  desenhar();
+  return { pai, alterado: () => foto(estado) !== inicial };
+}
