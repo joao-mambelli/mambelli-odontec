@@ -20,6 +20,14 @@
   --verde-claro: #E3F1EF;
   --perigo: #A3261B;
   --perigo-borda: #F2C4BE;
+  /* Cabeçalho e barra de baixo coloridos, com degradê nas bordas (ver "Cabeçalho colorido e degradês"). */
+  --cab: #D1EDE9;
+  --cab-0: rgba(209, 237, 233, 0);
+  --barra-fundo: #E6F2F1;
+  --barra-fundo-0: rgba(230, 242, 241, 0);
+  --fundo-0: rgba(244, 245, 243, 0);
+  --degrade: 20px;
+  --barra-extra: 15px;
 }
 
 * { box-sizing: border-box; }
@@ -105,8 +113,11 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 /* ---------- Barra inferior ---------- */
 .barra {
-  flex-shrink: 0; min-height: 72px; background: #FFFFFF; border-top: 1px solid var(--borda-cartao);
+  flex-shrink: 0; min-height: calc(72px + var(--barra-extra));
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom);
+  /* O fundo sobe --barra-extra por cima da tela (botões no mesmo lugar) e começa com o degradê. */
+  margin-top: calc(-1 * var(--barra-extra)); padding-top: var(--barra-extra);
+  background: linear-gradient(var(--barra-fundo-0), var(--barra-fundo) var(--degrade));
 }
 /* Rótulos da barra ficam em px: com fonte grande, "Estatísticas" não cabe na coluna. */
 .aba { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--mudo); font-size: 11.5px; font-weight: 500; min-height: 72px; text-align: center; line-height: 1.15; padding: 0 2px; }
@@ -117,8 +128,8 @@ button:disabled { cursor: default; opacity: 0.5; }
 .aba-topo.sel { background: var(--texto); border-color: var(--texto); color: #FFFFFF; }
 .aba-ativa { color: #FFFFFF; font-weight: 600; }
 /* Quadro da aba atual: ocupa a coluna da aba (25%), com folga; --aba é o índice (pode ser fracionário no arraste). */
-.barra { position: relative; }
-.barra-marca { position: absolute; top: 0; bottom: env(safe-area-inset-bottom); left: 0; width: 25%; transform: translateX(calc(var(--aba) * 100%)); pointer-events: none; }
+.barra { position: relative; z-index: 3; }
+.barra-marca { position: absolute; top: var(--barra-extra); bottom: env(safe-area-inset-bottom); left: 0; width: 25%; transform: translateX(calc(var(--aba) * 100%)); pointer-events: none; }
 .barra-marca::before { content: ''; position: absolute; inset: 7px 5px; border-radius: 16px; background: var(--primaria); }
 .barra .aba { position: relative; z-index: 1; transition: color 0.28s ease; }
 
@@ -691,6 +702,7 @@ body { overflow-wrap: break-word; hyphens: auto; }
 /* Troca de telas: a tela que sai fica por baixo/por cima enquanto desliza. */
 #tela { position: relative; }
 #tela > .tela { background: var(--fundo); }
+#tela > .tela:not(.tela-centro) { background: var(--cab); }
 .tela-saindo { position: absolute; inset: 0; pointer-events: none; }
 .tela-sombra { box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12); }
 /* Correndo de lado (troca de tela principal): a barra de baixo fica parada e não pode ser cortada pela borda da tela que se move. */
@@ -699,7 +711,7 @@ body { overflow-wrap: break-word; hyphens: auto; }
 #tela > .tela.tela-lado:not(.tela-saindo) { position: relative; z-index: 2; }
 /* Tela vizinha mostrada ao lado durante o arraste. */
 .previa-aba { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; z-index: 1; }
-.previa-aba > .tela { background: var(--fundo); }
+.previa-aba > .tela { background: var(--cab); }
 .previa-aba .barra { visibility: hidden; }
 
 /* Lista suspensa com várias escolhas (tipos do procedimento, em Ajustes). */
@@ -772,3 +784,30 @@ body { overflow-wrap: break-word; hyphens: auto; }
 .bc-total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--borda); }
 .bc-total span { font-size: 0.9375rem; font-weight: 700; }
 .bc-total strong { font-size: 1.375rem; font-weight: 700; }
+
+/* ---------- Cabeçalho colorido e degradês ----------
+   A tela tem a cor do cabeçalho; a área que rola, a lista das OS e o rodapé de ações têm a cor do fundo.
+   A última peça do cabeçalho (a que vem logo antes da área que rola) termina num degradê de --degrade
+   para o transparente, dentro da própria altura: a área que rola sobe por baixo dela (margem negativa)
+   e ganha o mesmo tanto de espaço em cima, então no topo nada fica coberto. A barra de baixo faz o
+   mesmo para cima (ver "Barra inferior"). Telas sem a barra: uma faixa fixa na borda de baixo da área
+   que rola, da cor do fundo para o transparente. */
+.tela > .lista, .tela > .conteudo, .area-lista, .rodape-acao { background: var(--fundo); }
+.tela > :has(+ .lista), .tela > :has(+ .conteudo) {
+  position: relative; z-index: 3;
+  background: linear-gradient(var(--cab) calc(100% - var(--degrade)), var(--cab-0));
+}
+.topo-lista { background: linear-gradient(var(--cab) calc(100% - var(--degrade)), var(--cab-0)); }
+.tela > .lista, .tela > .conteudo { margin-top: calc(-1 * var(--degrade)); }
+.tela > .lista { padding-top: var(--degrade); }
+.tela > .conteudo { padding-top: calc(4px + var(--degrade)); }
+.tela > .conteudo.form { padding-top: calc(8px + var(--degrade)); }
+.tela > .conteudo.conteudo-est { padding-top: var(--degrade); }
+/* Com a barra de baixo logo depois: o fim do conteúdo para acima do fundo da barra. */
+.tela > .lista:has(+ .barra), .area-lista:has(+ .barra) > .lista { padding-bottom: calc(12px + var(--barra-extra)); }
+.tela > .conteudo:has(+ .barra) { padding-bottom: calc(16px + var(--barra-extra)); }
+/* Sem a barra logo depois: faixa fixa embaixo. */
+.tela > .lista:not(:has(+ .barra))::after, .tela > .conteudo:not(:has(+ .barra))::after {
+  content: ''; position: sticky; bottom: 0; flex: none; height: var(--degrade); margin-top: auto;
+  background: linear-gradient(var(--fundo-0), var(--fundo)); pointer-events: none;
+}
