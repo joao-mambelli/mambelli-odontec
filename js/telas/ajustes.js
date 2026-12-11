@@ -314,13 +314,14 @@ export function telaProcedimento({ id, busca, raiz }) {
   }
   const estado = novo
     ? {
-      Nome: '', geral: !tipoInicial, Tipo: tipoInicial || '', Unidade: 'vez', valorTxt: '', DescricaoPadrao: '',
+      Nome: '', geral: !tipoInicial, Tipo: tipoInicial || '', Unidade: 'vez', valorTxt: '', DescricaoPadrao: '', ObservacoesPadrao: '', ObservacoesPadrao: '',
       ...estadoGarantia(0, 0), meses: 0, custom: false,
     }
     : {
       Nome: maiusculas(original.Nome), geral: !original.Tipo, Tipo: original.Tipo || '', Unidade: original.Unidade || 'vez',
       valorTxt: original.ValorPadrao === '' || original.ValorPadrao === null ? '' : Number(original.ValorPadrao).toFixed(2).replace('.', ','),
       DescricaoPadrao: original.DescricaoPadrao || '',
+      ObservacoesPadrao: original.ObservacoesPadrao || '',
       ...estadoGarantia(original.GarantiaPadraoMeses, 0),
       meses: Number(original.ValidadePadraoMeses) || 0,
       custom: ![0, 6, 12, 24].includes(Number(original.ValidadePadraoMeses) || 0),
@@ -341,7 +342,9 @@ export function telaProcedimento({ id, busca, raiz }) {
           <div class="campo campo-reais"><span aria-hidden="true">R$</span><input id="valor-p" type="text" inputmode="none" placeholder="0,00" value="${esc(estado.valorTxt)}"></div>
 </div>
         <div class="grupo"><label for="desc-p" class="rot">Descrição padrão <span class="opc">(opcional)</span></label>
-          <input id="desc-p" class="campo" type="text" value="${esc(estado.DescricaoPadrao)}"></div>
+          <textarea id="desc-p" class="campo-texto campo-linha" rows="1">${esc(estado.DescricaoPadrao)}</textarea></div>
+        <div class="grupo"><label for="obs-p" class="rot">Observações padrão <span class="opc">(opcional)</span></label>
+          <textarea id="obs-p" class="campo-texto campo-linha" rows="1">${esc(estado.ObservacoesPadrao)}</textarea></div>
         <fieldset class="grupo-fs"><legend class="rot">Garantia padrão</legend>
           ${escolhaGarantia(estado)}
         </fieldset>
@@ -356,6 +359,7 @@ export function telaProcedimento({ id, busca, raiz }) {
     raiz.querySelector('#nome-p').addEventListener('input', (e) => { estado.Nome = e.target.value; });
     raiz.querySelector('#valor-p').addEventListener('input', (e) => { estado.valorTxt = e.target.value; });
     raiz.querySelector('#desc-p').addEventListener('input', (e) => { estado.DescricaoPadrao = e.target.value; });
+    raiz.querySelector('#obs-p').addEventListener('input', (e) => { estado.ObservacoesPadrao = e.target.value; });
     raiz.querySelectorAll('[data-unid]').forEach((b) => b.addEventListener('click', () => { estado.Unidade = b.dataset.unid; redesenhar(); }));
     ligarGarantia(raiz, estado, redesenhar);
     ligarValidade(raiz, estado, redesenhar);
@@ -373,6 +377,7 @@ export function telaProcedimento({ id, busca, raiz }) {
       Unidade: estado.Unidade,
       ValorPadrao: String(estado.valorTxt).trim() === '' ? '' : numeroValor(estado.valorTxt),
       DescricaoPadrao: estado.DescricaoPadrao.trim(),
+      ObservacoesPadrao: estado.ObservacoesPadrao.trim(),
       GarantiaPadraoMeses: estado.gMeses,
       ValidadePadraoMeses: estado.geral ? 0 : estado.meses,
     };

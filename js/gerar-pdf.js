@@ -121,7 +121,7 @@ async function modeloCertificado(versao, nome) {
 const so = (r, campos) => Object.fromEntries(campos.map((k) => [k, (r || {})[k] ?? '']));
 const CAMPOS_OS = ['Numero', 'ClienteNome', 'DataExpedicao', 'Desconto', 'QuemAcompanhou', 'Observacoes'];
 const CAMPOS_ITEM = ['ID', 'EquipamentoID', 'Data', 'RenovaValidade', 'ValidaAte', 'DefeitoRelatado', 'Observacao', 'ValorCustomizado'];
-const CAMPOS_PROC = ['ItemID', 'Nome', 'Descricao', 'Quantidade', 'Unidade', 'ValorUnitario', 'GarantiaMeses', 'GarantiaAte'];
+const CAMPOS_PROC = ['ItemID', 'Nome', 'Descricao', 'Observacoes', 'Quantidade', 'Unidade', 'ValorUnitario', 'GarantiaMeses', 'GarantiaAte'];
 const CAMPOS_EQUIP = ['Tipo', 'Marca', 'Modelo', 'NumeroSerie'];
 const CAMPOS_CLIENTE = ['Nome', 'CNPJ', 'Rua', 'Numero', 'Complemento', 'Bairro', 'Cidade', 'UF', 'CEP'];
 const CAMPOS_PERFIL = ['nome', 'cnpj', 'responsavel', 'telefone', 'whatsapp', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];

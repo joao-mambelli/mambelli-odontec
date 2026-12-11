@@ -265,6 +265,7 @@ export function validarProcedimento(dados, { tipos, procedimentos }) {
     Unidade: UNIDADES.includes(dados.Unidade) ? dados.Unidade : 'vez',
     ValorPadrao: lerValor(dados.ValorPadrao),
     DescricaoPadrao: texto(dados.DescricaoPadrao, 500),
+    ObservacoesPadrao: texto(dados.ObservacoesPadrao, 2000),
     GarantiaPadraoMeses: String(garantiaValida(vazioZero(dados.GarantiaPadraoMeses))),
     ValidadePadraoMeses: String(tipo ? mesesValidos(vazioZero(dados.ValidadePadraoMeses)) : 0),
   };
@@ -330,6 +331,7 @@ function lerProcedimento(p, catalogo, data, doItem) {
     ProcedimentoID: catId,
     Nome: nome,
     Descricao: texto(p.Descricao, 500),
+    Observacoes: texto(p.Observacoes, 2000),
     Quantidade: Math.round(qtd * 100) / 100,
     Unidade: unidade,
     ValorUnitario: valor === '' ? 0 : valor,

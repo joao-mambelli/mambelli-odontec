@@ -94,7 +94,7 @@ function iniciarNova(clienteId, equipamentoId) {
 function iniciarEdicao(osId) {
   const c = dados.osCompleta(osId);
   const procCopia = (p) => ({
-    ProcedimentoID: p.ProcedimentoID, Nome: p.Nome, Descricao: p.Descricao, Quantidade: Number(p.Quantidade) || 1,
+    ProcedimentoID: p.ProcedimentoID, Nome: p.Nome, Descricao: p.Descricao, Observacoes: p.Observacoes || '', Quantidade: Number(p.Quantidade) || 1,
     Unidade: p.Unidade || 'vez', ValorUnitario: Number(p.ValorUnitario) || 0,
     GarantiaMeses: lerGarantia(p.GarantiaMeses) || 0, ValidadeMeses: p.ItemID ? Number(p.ValidadeMeses) || 0 : 0,
   });
@@ -558,7 +558,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
   // Garantia e validade contam da data do serviço: a do equipamento ou, nos gerais, a expedição.
   const dataBase = lerDataIso(doItem ? r.itemEditando.item.Data : r.DataExpedicao);
   const estado = {
-    procId: '', nome: '', descricao: '', qtd: 1, unidade: 'vez', valorTxt: '',
+    procId: '', nome: '', descricao: '', observacoes: '', qtd: 1, unidade: 'vez', valorTxt: '',
     ...estadoGarantia(0, 0), meses: 0, custom: false,
   };
   const comValidade = (m) => ({ meses: m, custom: ![0, 6, 12, 24].includes(m) });
@@ -570,6 +570,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       unidade: p.Unidade || 'vez',
       valorTxt: p.ValorPadrao !== '' && p.ValorPadrao !== null && p.ValorPadrao !== undefined ? paraCampo(p.ValorPadrao) : '',
       descricao: p.DescricaoPadrao || '',
+      observacoes: p.ObservacoesPadrao || '',
       qtd: 1,
       ...estadoGarantia(p.GarantiaPadraoMeses, 0),
       // Validade travada: a padrão do cadastro não entra (fica Sem validade).
@@ -581,6 +582,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       procId: atual.ProcedimentoID || '',
       nome: maiusculas(atual.Nome),
       descricao: atual.Descricao || '',
+      observacoes: atual.Observacoes || '',
       qtd: Number(atual.Quantidade) || 1,
       unidade: atual.Unidade || 'vez',
       valorTxt: atual.ValorUnitario !== '' && atual.ValorUnitario !== null && atual.ValorUnitario !== undefined ? paraCampo(atual.ValorUnitario) : '',
@@ -654,7 +656,11 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
         </section>
         <div class="grupo">
           <label for="desc-proc" class="rot">Descrição <span class="opc">(opcional)</span></label>
-          <input id="desc-proc" class="campo" type="text" value="${esc(estado.descricao)}" placeholder="${doItem ? 'Ex.: borracha original' : 'Ex.: ida e volta até a clínica'}">
+          <textarea id="desc-proc" class="campo-texto campo-linha" rows="1" placeholder="${doItem ? 'Ex.: borracha original' : 'Ex.: ida e volta até a clínica'}">${esc(estado.descricao)}</textarea>
+        </div>
+        <div class="grupo">
+          <label for="obs-proc" class="rot">Observações <span class="opc">(opcional)</span></label>
+          <textarea id="obs-proc" class="campo-texto campo-linha" rows="1">${esc(estado.observacoes)}</textarea>
         </div>
         <fieldset class="grupo-fs">
           <legend class="rot">Garantia</legend>
@@ -689,6 +695,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       redesenhar();
     }));
     raiz.querySelector('#desc-proc').addEventListener('input', (ev) => { estado.descricao = ev.target.value; });
+    raiz.querySelector('#obs-proc').addEventListener('input', (ev) => { estado.observacoes = ev.target.value; });
     // Km anda de 5 em 5 (1, 5, 10, 15…; de 38, + vai a 40 e − a 35); vez e hora, de 1 em 1.
     const km = estado.unidade === 'km';
     raiz.querySelector('[data-qmenos]').addEventListener('click', () => {
@@ -753,6 +760,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       ProcedimentoID: estado.procId,
       Nome: nome,
       Descricao: estado.descricao.trim(),
+      Observacoes: estado.observacoes.trim(),
       Quantidade: estado.qtd > 0 ? estado.qtd : 1,
       Unidade: estado.unidade,
       ValorUnitario: numeroValor(estado.valorTxt) || 0,

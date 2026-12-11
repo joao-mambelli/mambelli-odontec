@@ -39,12 +39,15 @@ export function textoGarantiaValidade(p, dataBase = null) {
   return partes.join(' · ');
 }
 
+/** "Rótulo: texto" numa linha; com mais de uma linha, o texto começa na linha de baixo (igual ao PDF). */
+const rotulado = (rotulo, texto) => rotulo + (String(texto).includes('\n') ? ':\n' : ': ') + texto;
+
 /** Procedimento: nome, quantidade × valor unitário, descrição, garantia e validade; valor à direita (riscado se o equipamento tem valor customizado). */
 export function linhaProc(p, riscado = false, depois = '', href = '', dataBase = null) {
   const tag = href ? 'a' : 'div';
   const gv = textoGarantiaValidade(p, dataBase);
   return `<${tag} class="linha-proc${href ? ' linha-proc-link' : ''}"${href ? ` href="${href}"` : ''}>
-    <div class="linha-proc-textos"><span class="t">${esc(p.Nome)}</span><span class="d">${esc(textoQtdValor(p))}</span>${p.Descricao ? `<span class="d">Descrição: ${esc(p.Descricao)}</span>` : ''}${gv ? `<span class="d">${esc(gv)}</span>` : ''}</div>
+    <div class="linha-proc-textos"><span class="t">${esc(p.Nome)}</span><span class="d">${esc(textoQtdValor(p))}</span>${p.Descricao ? `<span class="d">${esc(rotulado('Descrição', p.Descricao))}</span>` : ''}${p.Observacoes ? `<span class="d">${esc(rotulado('Observações', p.Observacoes))}</span>` : ''}${gv ? `<span class="d">${esc(gv)}</span>` : ''}</div>
     <span class="sem-quebra${riscado ? ' riscado' : ''}">${reais(valorProcedimento(p))}</span>${depois}
   </${tag}>`;
 }

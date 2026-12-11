@@ -55,6 +55,8 @@ function linhaInfo(item, equipamento, geraCertificado) {
 /** Marcador invisível, só para medir a posição na primeira montagem (linha de comprimento zero). */
 const marcador = (id) => ({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: 0, y2: 0, lineWidth: 0.01, lineColor: '#FFFFFF' }], id });
 
+/** "Rótulo: texto" numa linha; com mais de uma linha, o texto começa na linha de baixo. */
+const rotulado = (rotulo, texto) => rotulo + (String(texto).includes('\n') ? ':\n' : ': ') + texto;
 const pequeno = (texto, extra = {}) => ({ text: texto, fontSize: px(12), color: COR.cinza, ...extra });
 
 /** Cartão: cabeçalho cinza e linhas separadas por traço fino. Bordas e cantos vêm depois (desenharCartao). */
@@ -81,7 +83,8 @@ function cartao(indice, cabecalho, linhas) {
 function linhaProc(p, comValor) {
   const textos = [{ text: p.Nome }];
   if (comValor && numero(p.ValorUnitario)) textos.push(pequeno(contaProc(p)));
-  if (p.Descricao) textos.push(pequeno(p.Descricao));
+  if (p.Descricao) textos.push(pequeno(rotulado('Descrição', p.Descricao)));
+  if (p.Observacoes) textos.push(pequeno(rotulado('Observações', p.Observacoes)));
   // A garantia é de cada procedimento (a validade já sai no equipamento, como validade do certificado).
   const g = lerGarantia(p.GarantiaMeses);
   if (g) textos.push(pequeno(p.GarantiaAte ? 'Garantia até ' + p.GarantiaAte : 'Garantia de ' + textoMeses(g)));

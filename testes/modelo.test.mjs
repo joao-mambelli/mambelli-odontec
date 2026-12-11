@@ -54,6 +54,18 @@ test('OS: confere e calcula validade, garantia, certificado, texto e total', () 
   assert.equal(v.procedimentos[1].ItemID, '');
 });
 
+test('procedimento: descrição com quebra de linha e observações, na OS e no cadastro', () => {
+  const d = osBase();
+  Object.assign(d.itens[0].procedimentos[0], { Descricao: ' linha 1\nlinha 2 ', Observacoes: 'obs 1\nobs 2' });
+  const v = m.validarOS(d, 1950, ctx);
+  assert.equal(v.procedimentos[0].Descricao, 'linha 1\nlinha 2');
+  assert.equal(v.procedimentos[0].Observacoes, 'obs 1\nobs 2');
+  assert.equal(v.procedimentos[1].Observacoes, '');
+  const p = m.validarProcedimento({ Nome: 'Visita', DescricaoPadrao: 'a\nb', ObservacoesPadrao: 'c\nd' }, { tipos, procedimentos });
+  assert.equal(p.campos.DescricaoPadrao, 'a\nb');
+  assert.equal(p.campos.ObservacoesPadrao, 'c\nd');
+});
+
 test('OS: o ID do equipamento que continua na OS não muda', () => {
   const v1 = m.validarOS(osBase(), 1950, ctx);
   const dados2 = osBase();
