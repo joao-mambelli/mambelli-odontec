@@ -8,7 +8,7 @@
  * guarda a própria cópia dos dados no aparelho. O gerador de PDF (js/vendor/pdfmake*.js), o visualizador (js/vendor/pdfjs)
  * e as fontes do PDF não entram na lista: são guardados na primeira vez em que a OS em PDF é gerada.
  */
-const VERSAO = 'odontec-v104'; // mudar junto com VERSAO_APP em js/ui.js
+const VERSAO = 'odontec-v105'; // mudar junto com VERSAO_APP em js/ui.js
 const ARQUIVOS = [
   './',
   './index.html',

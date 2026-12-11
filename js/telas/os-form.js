@@ -321,8 +321,12 @@ export function telaFormOS({ raiz }) {
       const ident = textoIdentificacao(e.NumeroSerie);
       return nomeEquipamento(e) + (ident ? ' · ' + ident : '') + (naOS.has(e.ID) ? ' (já está na OS)' : '');
     };
+    // Sem nenhum equipamento livre, a lista só teria opções desativadas (no Android, tudo cinza e nada responde).
+    const livres = equips.filter(({ e }) => !naOS.has(e.ID)).length;
     const f = abrirFolha(`<h2 id="tit-add-equip" class="folha-titulo">Adicionar equipamento</h2>
-      ${equips.length
+      ${equips.length && !livres
+        ? `<p class="folha-texto">Todos os equipamentos de ${esc(c ? c.Nome : '')} já estão nesta OS. Para adicionar outro, cadastre um equipamento novo.</p>`
+        : equips.length
         ? `<div class="grupo"><label for="equip-os" class="rot">Equipamentos de ${esc(c ? c.Nome : '')}</label>
             <select id="equip-os" class="campo">
               <option value=""${escolhido ? '' : ' selected'} disabled>Escolha o equipamento</option>
