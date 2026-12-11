@@ -225,16 +225,69 @@ test('compartilhamento: foto e aviso; versões de imagem só são criadas', opco
   assert.equal((await getDoc(doc(db, 'config/perfil'))).data().logo, h.hash);
 });
 
-test('tipos: renomear ou excluir só sem equipamentos', opcoes, async () => {
-  await assert.rejects(executar('excluirTipo', { nome: 'Autoclave' }), /sem equipamentos/);
+test('tipos: renomear só sem equipamentos; excluir e restaurar pela lixeira', opcoes, async () => {
+  const espera = () => new Promise((ok) => setTimeout(ok, 300));
   await executar('salvarTipo', { tipo: { Nome: 'Fotopolimerizador', GeraCertificado: false, TextoModelo: '' } });
   await executar('salvarProcedimento', { procedimento: { Nome: 'Troca de LED', Tipo: 'Fotopolimerizador' } });
-  await new Promise((ok) => setTimeout(ok, 300));
+  await espera();
   await executar('salvarTipo', { tipo: { NomeOriginal: 'Fotopolimerizador', Nome: 'Fotopolimerizador LED', GeraCertificado: false } });
-  await new Promise((ok) => setTimeout(ok, 300));
+  await espera();
   assert.equal(dados.procedimentosDoTipo('Fotopolimerizador LED').length, 1);
+  // Um procedimento já na lixeira antes do tipo não volta junto com ele.
+  const { id: solto } = await executar('salvarProcedimento', { procedimento: { Nome: 'Limpeza', Tipo: 'Fotopolimerizador LED' } });
+  await espera();
+  await executar('excluirProcedimento', { id: solto });
+  await espera();
   await executar('excluirTipo', { nome: 'Fotopolimerizador LED' });
-  await new Promise((ok) => setTimeout(ok, 300));
-  assert.equal(dados.tipo('Fotopolimerizador LED'), null);
-  assert.equal(dados.procedimentos().some((p) => p.Nome === 'Troca de LED'), false);
+  await espera();
+  assert.ok(dados.tipo('Fotopolimerizador LED'), 'o tipo continua no banco');
+  assert.equal(dados.tipoAtivo('Fotopolimerizador LED'), null);
+  assert.equal(dados.nomesTipos().includes('Fotopolimerizador LED'), false);
+  assert.deepEqual(dados.tiposExcluidos().map((t) => t.Nome), ['Fotopolimerizador LED']);
+  assert.equal(dados.procedimentosDoTipo('Fotopolimerizador LED').length, 0);
+  // Os excluídos junto com o tipo não aparecem na lixeira do grupo; o excluído antes, sim.
+  assert.deepEqual(dados.procedimentosExcluidos('Fotopolimerizador LED').map((p) => p.Nome), ['Limpeza']);
+  await assert.rejects(executar('restaurarProcedimento', { id: solto }), /Restaure o tipo/);
+  await assert.rejects(executar('salvarTipo', { tipo: { Nome: 'fotopolimerizador led', GeraCertificado: false } }), /na lixeira/);
+  // Tipo com equipamentos também vai para a lixeira; o equipamento continua com ele.
+  await executar('excluirTipo', { nome: 'Autoclave' });
+  await espera();
+  assert.equal(dados.tipoAtivo('Autoclave'), null);
+  assert.equal(dados.geraCertificado('Autoclave'), true, 'certificado dos equipamentos que já são do tipo');
+  await assert.rejects(executar('salvarEquipamento', { equipamento: { ClienteID: 'x', Tipo: 'Autoclave' } }));
+  await executar('restaurarTipo', { id: dados.tipo('Autoclave').ID });
+  await executar('restaurarTipo', { id: dados.tipo('Fotopolimerizador LED').ID });
+  await espera();
+  assert.ok(dados.tipoAtivo('Autoclave'));
+  assert.equal(dados.procedimentosDoTipo('Autoclave').some((p) => p.Nome === 'Laudo'), true);
+  assert.deepEqual(dados.procedimentosDoTipo('Fotopolimerizador LED').map((p) => p.Nome), ['Troca de LED']);
+  await executar('restaurarProcedimento', { id: solto });
+  await espera();
+  assert.equal(dados.procedimentosDoTipo('Fotopolimerizador LED').length, 2);
+});
+
+test('procedimento na lixeira: some das escolhas e a OS antiga continua salvando', opcoes, async () => {
+  const espera = () => new Promise((ok) => setTimeout(ok, 300));
+  const c = await executar('salvarCliente', { cliente: { Nome: 'Clinica Lixeira' } });
+  const e = await executar('salvarEquipamento', { equipamento: { ClienteID: c.id, Tipo: 'Autoclave', Marca: 'X' } });
+  await espera();
+  const laudo = dados.procedimento('k1');
+  const { id } = await executar('abrirOS', { os: osNova(c.id, e.id) });
+  await executar('excluirProcedimento', { id: 'k1' });
+  await espera();
+  assert.equal(dados.procedimentosDoTipo('Autoclave').some((p) => p.ID === 'k1'), false);
+  assert.equal(dados.procedimentosExcluidos('Autoclave').some((p) => p.ID === 'k1'), true);
+  // Editar a OS que usa o procedimento excluído continua valendo.
+  await executar('salvarOS', { os: osNova(c.id, e.id, { ID: String(id), Observacoes: 'editada' }) });
+  assert.equal((await getDoc(doc(db, 'os', String(id)))).data().Observacoes, 'editada');
+  await executar('restaurarProcedimento', { id: laudo.ID });
+  await espera();
+  assert.equal(dados.procAtivo(dados.procedimento(laudo.ID)), true);
+});
+
+test('procedimento desativado (de antes da lixeira) conta como excluído', () => {
+  assert.equal(dados.procExcluido({ Ativo: 'FALSE' }), true);
+  assert.equal(dados.procExcluido({ Ativo: 'TRUE', ExcluidoEm: '' }), false);
+  assert.equal(dados.procExcluido({}), false);
+  assert.equal(dados.procExcluidoEm({ Ativo: 'FALSE', AtualizadoEm: '01/12/2026 10:00' }), '01/12/2026 10:00');
 });

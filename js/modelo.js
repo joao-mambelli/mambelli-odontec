@@ -237,8 +237,11 @@ export function validarTipo(dados, tiposExistentes) {
   if (gera && !textoModelo) throw new Error('Escreva o texto modelo do certificado.');
   const original = dados.NomeOriginal ? tiposExistentes.find((t) => t.Nome === dados.NomeOriginal) : null;
   if (dados.NomeOriginal && !original) throw new Error('Tipo não encontrado: ' + dados.NomeOriginal);
-  if (tiposExistentes.some((t) => t !== original && t.Nome.toLowerCase() === nome.toLowerCase())) {
-    throw new Error('Já existe um tipo com esse nome.');
+  const igual = tiposExistentes.find((t) => t !== original && t.Nome.toLowerCase() === nome.toLowerCase());
+  if (igual) {
+    throw new Error(igual.ExcluidoEm
+      ? 'Já existe um tipo com esse nome na lixeira. Restaure-o pela lixeira dos tipos de equipamento.'
+      : 'Já existe um tipo com esse nome.');
   }
   return { original, campos: { Nome: nome, GeraCertificado: gera, TextoModelo: textoModelo } };
 }
@@ -264,10 +267,13 @@ export function validarProcedimento(dados, { tipos, procedimentos }) {
     DescricaoPadrao: texto(dados.DescricaoPadrao, 500),
     GarantiaPadraoMeses: String(garantiaValida(vazioZero(dados.GarantiaPadraoMeses))),
     ValidadePadraoMeses: String(tipo ? mesesValidos(vazioZero(dados.ValidadePadraoMeses)) : 0),
-    Ativo: dados.Ativo === false ? 'FALSE' : 'TRUE',
   };
-  if (procedimentos.some((p) => p.ID !== dados.ID && p.Nome.toLowerCase() === nome.toLowerCase() && p.Tipo === campos.Tipo)) {
-    throw new Error('Já existe um procedimento com esse nome no mesmo lugar.');
+  const igual = procedimentos.find((p) => p.ID !== dados.ID && p.Nome.toLowerCase() === nome.toLowerCase() && (p.Tipo || '') === campos.Tipo);
+  if (igual) {
+    const naLixeira = igual.ExcluidoEm || String(igual.Ativo).toUpperCase() === 'FALSE';
+    throw new Error(naLixeira
+      ? 'Já existe um procedimento com esse nome na lixeira. Restaure-o pela lixeira do grupo.'
+      : 'Já existe um procedimento com esse nome no mesmo lugar.');
   }
   return { registro, campos };
 }

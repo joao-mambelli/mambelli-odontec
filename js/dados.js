@@ -163,18 +163,38 @@ export const modelo = (nome) => cfg.modelos[nome] || null;
 export const estatisticas = (ano) => cfg.estatisticas.get(ano) || null;
 export const anosEstatisticas = () => [...cfg.estatisticas.entries()].filter(([, d]) => (d.total || 0) > 0).map(([a]) => a);
 
-/** Tipos: { ID, Nome, GeraCertificado, TextoModelo }. Garantia e validade são dos procedimentos. */
-export const tipos = () => cfg.tipos.slice().sort((a, b) => a.Nome.localeCompare(b.Nome, 'pt-BR'));
+/*
+ * Tipos: { ID, Nome, GeraCertificado, TextoModelo, ExcluidoEm, excluidoQuando }. Procedimentos: { ..., Tipo,
+ * ExcluidoEm, excluidoQuando, ExcluidoComTipo }. Excluir só marca (lixeira): equipamentos e OS antigas continuam
+ * achando o tipo e o procedimento. Procedimento "desativado" (Ativo FALSE, de antes da lixeira) conta como excluído.
+ */
+const porNome = (a, b) => a.Nome.localeCompare(b.Nome, 'pt-BR');
+const maisRecente = (a, b) => String(b.excluidoQuando || '').localeCompare(String(a.excluidoQuando || ''));
+export const tipoExcluido = (t) => !!(t && t.ExcluidoEm);
+/** Todos os tipos, também os da lixeira (para conferir nomes e para equipamentos/OS antigos). */
+export const tiposTodos = () => cfg.tipos.slice().sort(porNome);
+/** Tipos fora da lixeira: os que aparecem em Ajustes e na escolha de tipo do equipamento novo. */
+export const tipos = () => tiposTodos().filter((t) => !tipoExcluido(t));
 export const nomesTipos = () => tipos().map((t) => t.Nome);
+/** Tipo pelo nome, mesmo na lixeira (certificado e texto modelo dos equipamentos que já são dele). */
 export const tipo = (nome) => cfg.tipos.find((t) => t.Nome === nome) || null;
+export const tipoAtivo = (nome) => { const t = tipo(nome); return t && !tipoExcluido(t) ? t : null; };
+export const tiposExcluidos = () => cfg.tipos.filter(tipoExcluido).sort(maisRecente);
 export const geraCertificado = (nome) => !!(tipo(nome) && tipo(nome).GeraCertificado);
 
-export const procedimentos = () => cfg.procedimentos.slice().sort((a, b) => a.Nome.localeCompare(b.Nome, 'pt-BR'));
+/** Todos os procedimentos, também os da lixeira (as OS antigas apontam para eles). */
+export const procedimentos = () => cfg.procedimentos.slice().sort(porNome);
 export const procedimento = (id) => cfg.procedimentos.find((p) => p.ID === id) || null;
-export const procAtivo = (p) => String(p.Ativo).toUpperCase() !== 'FALSE';
-export const procedimentosGerais = ({ inativos = false } = {}) => procedimentos().filter((p) => !p.Tipo && (inativos || procAtivo(p)));
-export const procedimentosDoTipo = (tipoNome, { inativos = false } = {}) => procedimentos()
-  .filter((p) => p.Tipo === tipoNome && (inativos || procAtivo(p)));
+export const procExcluido = (p) => !!(p && (p.ExcluidoEm || String(p.Ativo).toUpperCase() === 'FALSE'));
+export const procAtivo = (p) => !procExcluido(p);
+/** Data da exclusão para mostrar (o desativado de antes da lixeira usa a última alteração). */
+export const procExcluidoEm = (p) => String(p.ExcluidoEm || p.AtualizadoEm || '');
+export const procedimentosGerais = () => procedimentos().filter((p) => !p.Tipo && procAtivo(p));
+export const procedimentosDoTipo = (tipoNome) => procedimentos().filter((p) => p.Tipo === tipoNome && procAtivo(p));
+/** Lixeira de um grupo (tipoNome '' = gerais). Os excluídos junto com o tipo ficam com o tipo. */
+export const procedimentosExcluidos = (tipoNome) => cfg.procedimentos
+  .filter((p) => (p.Tipo || '') === (tipoNome || '') && procExcluido(p) && !p.ExcluidoComTipo)
+  .sort((a, b) => maisRecente(a, b) || porNome(a, b));
 
 // ---------- Consultas síncronas (o que já está na memória) ----------
 
@@ -492,7 +512,7 @@ export async function totalClientes() {
   }
 }
 
-/** Há equipamento (mesmo excluído) deste tipo? Renomear ou excluir o tipo só sem equipamentos. */
+/** Há equipamento (mesmo excluído) deste tipo? Renomear o tipo só sem equipamentos. */
 export async function tipoTemEquipamentos(nome) {
   const snap = await lerConsulta(query(collection(db, 'equipamentos'), where('Tipo', '==', nome), limit(1)));
   return !snap.empty;
@@ -556,7 +576,7 @@ export async function carregarRota(caminho, busca) {
   }
   if (caminho === 'os') return primeiraPagina(listas.os || listaOS(FILTROS_PADRAO), maisOS);
   if (caminho === 'clientes') return primeiraPagina(listas.clientes || listaClientes(''), maisClientes);
-  if (caminho === 'ajustes') return carregarContagemTipos();
+  if (caminho === 'ajustes' || caminho === 'ajustes/tipos/excluidos') return carregarContagemTipos();
   if ((m = caminho.match(/^ajustes\/tipo\/([^/]+)$/)) && m[1] !== 'novo') return carregarInfoTipo(decodeURIComponent(m[1]));
   if (caminho === 'clientes/excluidos') return carregarExcluidos('clientes');
   if (caminho === 'os/excluidas') return carregarExcluidos('os');

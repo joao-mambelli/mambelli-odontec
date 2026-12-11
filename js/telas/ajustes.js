@@ -1,6 +1,6 @@
 /**
  * Telas 15. Ajustes em 3 abas (Tipos de equipamento, Procedimentos, Perfil),
- * 15b/15c. Novo e editar tipo, 26/27. Novo e editar procedimento.
+ * 15b/15c. Novo e editar tipo, 26/27. Novo e editar procedimento, lixeiras de tipos e de procedimentos.
  */
 import * as dados from '../dados.js';
 import { executar } from '../acoes.js';
@@ -49,19 +49,23 @@ function resumoProc(p) {
   return [ond, valor, g ? 'garantia ' + textoMeses(g) : '', v ? 'validade ' + textoMeses(v) : ''].filter(Boolean).join(' · ');
 }
 
-/** Título de um grupo da lista de procedimentos, com o botão de adicionar já no grupo. */
-function cabGrupo(titulo, href, rotulo) {
+/** Rota da lixeira de um grupo de procedimentos (tipo '' = gerais). */
+const rotaLixeiraProcs = (tipo) => '#/ajustes/procedimentos/excluidos' + (tipo ? '?tipo=' + encodeURIComponent(tipo) : '');
+
+/** Título de um grupo da lista de procedimentos, com a lixeira do grupo e o botão de adicionar. */
+function cabGrupo(titulo, tipo, href, rotulo) {
   return `<div class="secao-cab cab-grupo-proc">
     <h2 class="secao-titulo">${titulo}</h2>
-    <a href="${href}" class="btn-peq btn-adicionar" aria-label="${esc(rotulo)}">${icone.mais(16)}Adicionar</a>
+    <div class="cab-grupo-botoes">
+      <a href="${rotaLixeiraProcs(tipo)}" class="btn-lixeira" aria-label="${esc('Procedimentos excluídos: ' + (tipo || 'Gerais'))}">${icone.lixeira(18)}</a>
+      <a href="${href}" class="btn-peq btn-adicionar" aria-label="${esc(rotulo)}">${icone.mais(16)}Adicionar</a>
+    </div>
   </div>`;
 }
 
 function linhaProcedimento(p) {
-  const ativo = dados.procAtivo(p);
-  return `<a href="#/ajustes/procedimento/${esc(p.ID)}" class="linha-agrupada${ativo ? '' : ' inativa'}">
+  return `<a href="#/ajustes/procedimento/${esc(p.ID)}" class="linha-agrupada">
     <div class="linha-agrupada-textos"><span class="t">${esc(p.Nome)}</span><span class="d">${esc(resumoProc(p))}</span></div>
-    ${ativo ? '' : '<span class="selo-texto">DESATIVADO</span>'}
     ${icone.seta()}
   </a>`;
 }
@@ -73,6 +77,7 @@ export function telaAjustes({ raiz }) {
       ${aviso(avisoTexto)}
       <div class="secao-cab">
         <a href="#/ajustes/tipo/novo" class="btn-peq">${icone.mais(16)}Novo tipo</a>
+        <a href="#/ajustes/tipos/excluidos" class="btn-peq btn-peq-mudo" aria-label="Tipos excluídos">${icone.lixeira(16)}Lixeira</a>
       </div>
       <div class="cartao lista-agrupada">
         ${tipos.map((t) => {
@@ -91,18 +96,18 @@ export function telaAjustes({ raiz }) {
 
 export function telaAjustesProcedimentos({ raiz }) {
   const avisoTexto = pegarAviso();
-  const todos = dados.procedimentos();
+  const todos = dados.procedimentos().filter(dados.procAtivo);
   const gerais = todos.filter((p) => !p.Tipo);
   // Todo tipo aparece, mesmo sem procedimentos (título com a lista vazia).
   const porTipo = dados.nomesTipos().map((t) => [t, todos.filter((p) => p.Tipo === t)]);
   raiz.innerHTML = moldura('ajustes/procedimentos', `<main class="conteudo">
       ${aviso(avisoTexto)}
       <section aria-label="Procedimentos gerais" class="secao-lista">
-        ${cabGrupo('Gerais', '#/ajustes/procedimento/novo', 'Adicionar procedimento geral')}
+        ${cabGrupo('Gerais', '', '#/ajustes/procedimento/novo', 'Adicionar procedimento geral')}
         <div class="cartao lista-agrupada">${gerais.map(linhaProcedimento).join('') || '<p class="vazio vazio-peq">Nenhum procedimento geral.</p>'}</div>
       </section>
       ${porTipo.map(([t, l]) => `<section class="secao-lista" aria-label="Procedimentos de ${esc(t)}">
-        ${cabGrupo(esc(t), '#/ajustes/procedimento/novo?tipo=' + encodeURIComponent(t), 'Adicionar procedimento de ' + t)}
+        ${cabGrupo(esc(t), t, '#/ajustes/procedimento/novo?tipo=' + encodeURIComponent(t), 'Adicionar procedimento de ' + t)}
         <div class="cartao lista-agrupada">${l.map(linhaProcedimento).join('') || `<p class="vazio vazio-peq">Nenhum procedimento de ${esc(t)}.</p>`}</div>
       </section>`).join('')}
       ${porTipo.some(([, l]) => l.length) ? '' : '<p class="dica">Nenhum tipo de equipamento tem procedimentos próprios ainda.</p>'}
@@ -300,21 +305,22 @@ export function telaAjustesPerfil({ raiz }) {
 export function telaProcedimento({ id, busca, raiz }) {
   const novo = id === 'novo';
   // Aberto pelo "Adicionar" de um tipo: já vem com o tipo marcado.
-  const tipoInicial = novo && busca && busca.get('tipo') && dados.tipo(busca.get('tipo')) ? busca.get('tipo') : '';
+  const tipoInicial = novo && busca && busca.get('tipo') && dados.tipoAtivo(busca.get('tipo')) ? busca.get('tipo') : '';
   const original = novo ? null : dados.procedimento(id);
-  if (!novo && !original) {
+  // Procedimento da lixeira não abre para edição (só volta pelo Restaurar).
+  if (!novo && (!original || dados.procExcluido(original))) {
     raiz.innerHTML = `<div class="tela">${cabecalho('Procedimento')}<main class="conteudo"><p class="vazio">Procedimento não encontrado.</p></main></div>`;
     return { pai: 'ajustes/procedimentos' };
   }
   const estado = novo
     ? {
-      Nome: '', geral: !tipoInicial, Tipo: tipoInicial || '', Unidade: 'vez', valorTxt: '', DescricaoPadrao: '', Ativo: true,
+      Nome: '', geral: !tipoInicial, Tipo: tipoInicial || '', Unidade: 'vez', valorTxt: '', DescricaoPadrao: '',
       ...estadoGarantia(0, 0), meses: 0, custom: false,
     }
     : {
       Nome: maiusculas(original.Nome), geral: !original.Tipo, Tipo: original.Tipo || '', Unidade: original.Unidade || 'vez',
       valorTxt: original.ValorPadrao === '' || original.ValorPadrao === null ? '' : Number(original.ValorPadrao).toFixed(2).replace('.', ','),
-      DescricaoPadrao: original.DescricaoPadrao || '', Ativo: dados.procAtivo(original),
+      DescricaoPadrao: original.DescricaoPadrao || '',
       ...estadoGarantia(original.GarantiaPadraoMeses, 0),
       meses: Number(original.ValidadePadraoMeses) || 0,
       custom: ![0, 6, 12, 24].includes(Number(original.ValidadePadraoMeses) || 0),
@@ -343,10 +349,7 @@ export function telaProcedimento({ id, busca, raiz }) {
           ${escolhaValidade(estado, false)}
           ${estado.meses ? '<span class="dica">Utilizado para renovar a validade do equipamento.</span>' : ''}
         </fieldset>`}
-        ${novo ? '' : `<button type="button" class="cartao linha-switch" role="switch" aria-checked="${estado.Ativo}" data-ativo>
-          <span class="linha-switch-textos"><span>Ativo</span></span>
-          <span class="switch" aria-hidden="true"><span></span></span>
-        </button>`}
+        ${novo ? '' : `<button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir procedimento</button>`}
       </main>
       <div class="rodape-acao"><button type="button" class="btn btn-primario" data-salvar>${novo ? 'Salvar procedimento' : 'Salvar alterações'}</button></div>
     </div>`;
@@ -356,8 +359,8 @@ export function telaProcedimento({ id, busca, raiz }) {
     raiz.querySelectorAll('[data-unid]').forEach((b) => b.addEventListener('click', () => { estado.Unidade = b.dataset.unid; redesenhar(); }));
     ligarGarantia(raiz, estado, redesenhar);
     ligarValidade(raiz, estado, redesenhar);
-    const at = raiz.querySelector('[data-ativo]');
-    if (at) at.addEventListener('click', () => { estado.Ativo = !estado.Ativo; redesenhar(); });
+    const exc = raiz.querySelector('[data-excluir]');
+    if (exc) exc.addEventListener('click', confirmarExclusao);
     raiz.querySelector('[data-salvar]').addEventListener('click', salvar);
   }
 
@@ -372,13 +375,28 @@ export function telaProcedimento({ id, busca, raiz }) {
       DescricaoPadrao: estado.DescricaoPadrao.trim(),
       GarantiaPadraoMeses: estado.gMeses,
       ValidadePadraoMeses: estado.geral ? 0 : estado.meses,
-      Ativo: estado.Ativo,
     };
     if (!novo) procedimento.ID = original.ID;
     const ok = await tentar(() => executar('salvarProcedimento', { procedimento }));
     if (!ok) return;
     avisarNaProxima(novo ? 'Procedimento cadastrado.' : 'Alterações salvas.');
     voltar('ajustes/procedimentos');
+  }
+
+  function confirmarExclusao() {
+    const f = abrirFolha(`<h2 id="tit-excluir-proc" class="folha-titulo">Excluir o procedimento ${esc(original.Nome)}?</h2>
+      <p class="folha-texto">O procedimento vai para a lixeira e deixa de aparecer ao adicionar procedimentos numa OS. As OS que já usam ele continuam como estão. Você pode restaurar depois.</p>
+      <button type="button" class="btn btn-perigo" data-sim>Excluir procedimento</button>
+      <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-excluir-proc' });
+    f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
+    f.el.querySelector('[data-sim]').addEventListener('click', async () => {
+      f.fechar();
+      const ok = await tentar(() => executar('excluirProcedimento', { id: original.ID }));
+      if (ok) {
+        avisarNaProxima('Procedimento excluído. Para desfazer, use a lixeira do grupo.');
+        ir('ajustes/procedimentos', { substituir: true });
+      }
+    });
   }
 
   const inicial = foto(estado);
@@ -389,14 +407,14 @@ export function telaProcedimento({ id, busca, raiz }) {
 
 export function telaTipo({ id, busca, raiz }) {
   const novo = !id;
-  const original = novo ? null : dados.tipo(decodeURIComponent(id));
+  const original = novo ? null : dados.tipoAtivo(decodeURIComponent(id));
   if (!novo && !original) {
     raiz.innerHTML = `<div class="tela">${cabecalho('Editar tipo de equipamento')}<main class="conteudo"><p class="vazio">Tipo não encontrado.</p></main></div>`;
     return { pai: 'ajustes' };
   }
   const doCadastro = novo && busca && busca.get('voltar') === 'equipamento';
   const pai = doCadastro ? 'equipamentos/novo' : 'ajustes';
-  const procsDoTipo = novo ? [] : dados.procedimentosDoTipo(original.Nome, { inativos: true });
+  const procsDoTipo = novo ? [] : dados.procedimentosDoTipo(original.Nome);
   const qtd = novo ? 0 : (dados.infoTipo(original.Nome).tem ? 1 : 0);
   const estado = novo
     ? { nome: '', cert: true, texto: maiusculas(TEXTO_MODELO_PADRAO) }
@@ -451,8 +469,7 @@ export function telaTipo({ id, busca, raiz }) {
           <div class="cartao lista-agrupada">${procsDoTipo.map(linhaProcedimento).join('') || `<p class="vazio vazio-peq">Nenhum procedimento cadastrado para ${esc(original.Nome)}.</p>`}</div>
         </section>`}
         ${novo ? '' : `<div class="grupo">
-          <button type="button" class="btn btn-perigo-contorno" data-excluir ${qtd ? 'disabled' : ''}>${icone.lixeira(18)}Excluir tipo</button>
-          ${qtd ? '<span class="dica">Só dá para excluir um tipo sem equipamentos cadastrados.</span>' : ''}
+          <button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir tipo</button>
         </div>`}
       </main>
       <div class="rodape-acao">
@@ -495,7 +512,7 @@ export function telaTipo({ id, busca, raiz }) {
       if (novoTxt) { novoTxt.focus({ preventScroll: true }); novoTxt.setSelectionRange(pos, pos); }
     }));
     const exc = raiz.querySelector('[data-excluir]');
-    if (exc && !qtd) exc.addEventListener('click', confirmarExclusao);
+    if (exc) exc.addEventListener('click', confirmarExclusao);
     raiz.querySelector('[data-salvar]').addEventListener('click', salvar);
   }
 
@@ -523,7 +540,10 @@ export function telaTipo({ id, busca, raiz }) {
 
   function confirmarExclusao() {
     const f = abrirFolha(`<h2 id="tit-excluir-tipo" class="folha-titulo">Excluir o tipo ${esc(original.Nome)}?</h2>
-      <p class="folha-texto">Exclusão permanente.</p>
+      <p class="folha-texto">${procsDoTipo.length
+        ? 'O tipo e ' + (procsDoTipo.length === 1 ? 'o procedimento dele vão' : 'os ' + procsDoTipo.length + ' procedimentos dele vão')
+        : 'O tipo vai'} para a lixeira. Você pode restaurar depois.</p>
+      <p class="folha-texto">${qtd ? 'Os equipamentos deste tipo e as OS já feitas continuam como estão.' : 'As OS já feitas continuam como estão.'}</p>
       <button type="button" class="btn btn-perigo" data-sim>Excluir tipo</button>
       <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-excluir-tipo' });
     f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
@@ -531,7 +551,7 @@ export function telaTipo({ id, busca, raiz }) {
       f.fechar();
       const ok = await tentar(() => executar('excluirTipo', { nome: original.Nome }));
       if (ok) {
-        avisarNaProxima('Tipo ' + original.Nome + ' excluído.');
+        avisarNaProxima('Tipo ' + original.Nome + ' excluído. Para desfazer, use a lixeira dos tipos.');
         ir('ajustes', { substituir: true });
       }
     });
@@ -540,4 +560,68 @@ export function telaTipo({ id, busca, raiz }) {
   const redesenhar = () => redesenharMantendo(raiz, desenhar);
   desenhar();
   return { pai, alterado: () => foto(estado) !== inicial };
+}
+
+/** Lixeira dos tipos de equipamento (aberta pelo botão "Lixeira" da aba Tipos). */
+export function telaTiposExcluidos({ raiz }) {
+  function desenhar() {
+    const itens = dados.tiposExcluidos();
+    raiz.innerHTML = `<div class="tela">
+      ${cabecalho('Tipos excluídos', { tituloH1: true, voltar: 'Voltar para os tipos de equipamento' })}
+      <p class="intro">Restaurar traz o tipo de volta como estava, com os procedimentos que foram excluídos junto.</p>
+      <main class="lista">
+        ${itens.length ? itens.map((t) => {
+          const n = dados.nEquipamentosDoTipo(t.Nome);
+          const np = dados.procedimentos().filter((p) => p.ExcluidoComTipo === t.ID).length;
+          const detalhe = [n === null ? '' : contagem(n), np + (np === 1 ? ' procedimento' : ' procedimentos')].filter(Boolean).join(' · ');
+          return `<div class="cartao item-lixeira">
+            <div class="item-lixeira-textos">
+              <span class="t">${esc(t.Nome)}</span>
+              <span class="d">${esc(detalhe.charAt(0).toUpperCase() + detalhe.slice(1))}</span>
+              <span class="e">Excluído em ${esc(String(t.ExcluidoEm).slice(0, 10))}</span>
+            </div>
+            <button type="button" class="btn-restaurar" data-restaurar="${esc(t.ID)}">Restaurar</button>
+          </div>`;
+        }).join('') : '<p class="vazio">Nenhum tipo excluído.</p>'}
+      </main>
+    </div>`;
+    raiz.querySelectorAll('[data-restaurar]').forEach((b) => b.addEventListener('click', async () => {
+      const ok = await tentar(() => executar('restaurarTipo', { id: b.dataset.restaurar }));
+      if (ok) redesenharMantendo(raiz, desenhar);
+    }));
+  }
+  desenhar();
+  return { pai: 'ajustes' };
+}
+
+/** Lixeira de um grupo de procedimentos (?tipo=Nome; sem tipo, os gerais). */
+export function telaProcedimentosExcluidos({ busca, raiz }) {
+  const tipo = (busca && busca.get('tipo')) || '';
+  if (tipo && !dados.tipoAtivo(tipo)) {
+    raiz.innerHTML = `<div class="tela">${cabecalho('Procedimentos excluídos')}<main class="conteudo"><p class="vazio">Tipo não encontrado.</p></main></div>`;
+    return { pai: 'ajustes/procedimentos' };
+  }
+  function desenhar() {
+    const itens = dados.procedimentosExcluidos(tipo);
+    raiz.innerHTML = `<div class="tela">
+      ${cabecalho('Procedimentos excluídos', { subtitulo: tipo || 'Gerais', voltar: 'Voltar para os procedimentos' })}
+      <p class="intro">Restaurar traz o procedimento de volta como estava.</p>
+      <main class="lista">
+        ${itens.length ? itens.map((p) => `<div class="cartao item-lixeira">
+          <div class="item-lixeira-textos">
+            <span class="t">${esc(p.Nome)}</span>
+            <span class="d">${esc(resumoProc(p).split(' · ').slice(1).join(' · '))}</span>
+            <span class="e">Excluído em ${esc(dados.procExcluidoEm(p).slice(0, 10))}</span>
+          </div>
+          <button type="button" class="btn-restaurar" data-restaurar="${esc(p.ID)}">Restaurar</button>
+        </div>`).join('') : '<p class="vazio">Nenhum procedimento excluído.</p>'}
+      </main>
+    </div>`;
+    raiz.querySelectorAll('[data-restaurar]').forEach((b) => b.addEventListener('click', async () => {
+      const ok = await tentar(() => executar('restaurarProcedimento', { id: b.dataset.restaurar }));
+      if (ok) redesenharMantendo(raiz, desenhar);
+    }));
+  }
+  desenhar();
+  return { pai: 'ajustes/procedimentos' };
 }

@@ -20,6 +20,7 @@ import { telaFormCliente } from './telas/form-cliente.js';
 import { telaEstatisticas, zerarEstatisticas } from './telas/estatisticas.js';
 import {
   telaAjustes, telaAjustesProcedimentos, telaAjustesPerfil, telaTipo, telaProcedimento,
+  telaTiposExcluidos, telaProcedimentosExcluidos,
 } from './telas/ajustes.js';
 import { telaOrdens, telaOSExcluidas, zerarOrdens } from './telas/os-lista.js';
 import { telaNovaOS, telaEditarOS, telaFormOS, telaItemOS, telaProcOS } from './telas/os-form.js';
@@ -49,6 +50,8 @@ const ROTAS = [
   [/^ajustes$/, telaAjustes],
   [/^ajustes\/procedimentos$/, telaAjustesProcedimentos],
   [/^ajustes\/perfil$/, telaAjustesPerfil],
+  [/^ajustes\/tipos\/excluidos$/, telaTiposExcluidos],
+  [/^ajustes\/procedimentos\/excluidos$/, telaProcedimentosExcluidos],
   [/^ajustes\/procedimento\/(\w+)$/, telaProcedimento],
   [/^ajustes\/tipo\/novo$/, (p) => telaTipo({ ...p, id: '' })],
   [/^ajustes\/tipo\/([^/]+)$/, telaTipo],
@@ -434,10 +437,17 @@ async function comecar() {
   desenhar();
 }
 
-/** Puxar para recarregar: as listas leem de novo e a tela atual também. */
+/** Meio segundo: o mínimo que o "Carregando" fica na tela (gravações e puxar para recarregar). */
+const MINIMO_CARREGANDO = 500;
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+/**
+ * Puxar para recarregar: as listas leem de novo e a tela atual também. O "Carregando" do gesto fica pelo
+ * menos meio segundo, mesmo quando a leitura vem do aparelho na hora.
+ */
 async function carregarDados() {
   dados.marcarParaReler();
-  await desenhar({ restaurar: true });
+  await Promise.all([desenhar({ restaurar: true }), esperar(MINIMO_CARREGANDO)]);
   return true;
 }
 
@@ -458,8 +468,8 @@ function iniciar() {
     try {
       return await f();
     } finally {
-      const falta = 500 - (Date.now() - inicio);
-      if (falta > 0) await new Promise((ok) => setTimeout(ok, falta));
+      const falta = MINIMO_CARREGANDO - (Date.now() - inicio);
+      if (falta > 0) await esperar(falta);
       esconderCarregando();
     }
   });

@@ -323,7 +323,8 @@ async function contextoOS(m, dadosOS, antes) {
   const equipamentos = new Map();
   const ids = new Set([...(dadosOS.itens || []), ...(antes ? antes.itens || [] : [])].map((i) => i.EquipamentoID));
   for (const id of ids) equipamentos.set(id, await m.pegar('equipamentos', id));
-  return { cliente, equipamentos, procedimentos: dados.procedimentos(), tipos: dados.tipos() };
+  // Tipos e procedimentos da lixeira entram: as OS antigas continuam apontando para eles.
+  return { cliente, equipamentos, procedimentos: dados.procedimentos(), tipos: dados.tiposTodos() };
 }
 
 /** Abre uma OS nova com o próximo número, gravada junto com o contador (funciona sem internet). */
@@ -415,7 +416,7 @@ async function registrarCompartilhamento({ id, documento, impressao, entrada, im
 // ---------- Tipos, procedimentos e perfil ----------
 
 async function salvarTipo({ tipo }) {
-  const v = validarTipo(tipo, dados.tipos());
+  const v = validarTipo(tipo, dados.tiposTodos());
   const db = dados.banco();
   const lote = writeBatch(db);
   if (v.original) {
@@ -434,16 +435,53 @@ async function salvarTipo({ tipo }) {
   return {};
 }
 
-/** Exclui o tipo: só sem nenhum equipamento (nem excluído). Os procedimentos dele saem junto. */
+const naLixeira = () => ({ ExcluidoEm: agora(), excluidoQuando: isoAgora() });
+const foraDaLixeira = { ExcluidoEm: '', excluidoQuando: '', ExcluidoComTipo: '', Ativo: 'TRUE' };
+
+/**
+ * Manda o tipo para a lixeira, com os procedimentos dele que estão fora dela (voltam juntos ao restaurar).
+ * Nada é apagado: os equipamentos continuam com o tipo, e as OS antigas não mudam.
+ */
 async function excluirTipo({ nome }) {
-  precisaInternet('Excluir um tipo');
   const t = dados.tipo(nome);
   if (!t) throw new Error('Tipo não encontrado: ' + nome);
-  if (await dados.tipoTemEquipamentos(nome)) throw new Error('Só dá para excluir um tipo sem equipamentos cadastrados.');
+  if (t.ExcluidoEm) return {};
   const db = dados.banco();
   const lote = writeBatch(db);
-  lote.delete(doc(db, 'tipos', t.ID));
-  dados.procedimentos().filter((p) => p.Tipo === nome).forEach((p) => lote.delete(doc(db, 'procedimentos', p.ID)));
+  const marca = naLixeira();
+  lote.update(doc(db, 'tipos', t.ID), { ...marca, AtualizadoEm: agora() });
+  dados.procedimentosDoTipo(nome).forEach((p) => lote.update(doc(db, 'procedimentos', p.ID), { ...marca, ExcluidoComTipo: t.ID }));
+  await enviarLote(lote);
+  return {};
+}
+
+async function restaurarTipo({ id }) {
+  const t = dados.tiposTodos().find((x) => x.ID === id);
+  if (!t) throw new Error('Tipo não encontrado.');
+  const db = dados.banco();
+  const lote = writeBatch(db);
+  lote.update(doc(db, 'tipos', id), { ExcluidoEm: '', excluidoQuando: '', AtualizadoEm: agora() });
+  dados.procedimentos().filter((p) => p.ExcluidoComTipo === id)
+    .forEach((p) => lote.update(doc(db, 'procedimentos', p.ID), foraDaLixeira));
+  await enviarLote(lote);
+  return {};
+}
+
+async function excluirProcedimento({ id }) {
+  const p = dados.procedimento(id);
+  if (!p) throw new Error('Procedimento não encontrado.');
+  const lote = writeBatch(dados.banco());
+  lote.update(doc(dados.banco(), 'procedimentos', id), { ...naLixeira(), ExcluidoComTipo: '' });
+  await enviarLote(lote);
+  return {};
+}
+
+async function restaurarProcedimento({ id }) {
+  const p = dados.procedimento(id);
+  if (!p) throw new Error('Procedimento não encontrado.');
+  if (p.Tipo && !dados.tipoAtivo(p.Tipo)) throw new Error('O tipo ' + p.Tipo + ' está na lixeira. Restaure o tipo primeiro.');
+  const lote = writeBatch(dados.banco());
+  lote.update(doc(dados.banco(), 'procedimentos', id), foraDaLixeira);
   await enviarLote(lote);
   return {};
 }
@@ -526,7 +564,10 @@ const ACOES = {
   registrarCompartilhamento,
   salvarTipo,
   excluirTipo,
+  restaurarTipo,
   salvarProcedimento,
+  excluirProcedimento,
+  restaurarProcedimento,
   salvarPerfil,
   enviarImagem,
 };
