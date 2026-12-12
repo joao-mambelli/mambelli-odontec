@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 111;
+export const VERSAO_APP = 112;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -243,15 +243,33 @@ let depoisDasVoltas = [];
 // ---------- Entradas novas no histórico só com toque ----------
 // O Chrome marca como "pular no voltar" as entradas de um documento que criou outra entrada (pushState) sem
 // um toque ou tecla do usuário desde a última entrada criada. Como o app é um documento só, todas as telas
-// ficam marcadas e o "voltar" do Android fecha o app (v111: voltar de "Adicionar equipamento na OS" e o
-// "voltar" na pergunta "Descartar alterações?"). Por isso, sem toque desde a última entrada nova, o app não
-// cria entrada: avança para a entrada que já está à frente (a que acabou de sair com o voltar) e a reescreve.
+// ficam marcadas e o "voltar" do Android fecha o app (voltar de "Adicionar equipamento na OS", o "voltar" na
+// pergunta "Descartar alterações?", trocar de aba arrastando). Por isso, sem toque desde a última entrada
+// nova, o app não cria entrada: avança para a entrada que já está à frente (a que acabou de sair com o
+// voltar) e a reescreve. Arrastar não conta como toque (nem o gesto de voltar do Android, que chega à página
+// como um arraste a partir da borda; v112).
 
 let ativacao = false;
-const ATIVAM = ['keydown', 'mousedown', 'pointerdown', 'pointerup', 'touchend'];
-ATIVAM.forEach((ev) => window.addEventListener(ev, (e) => {
-  if (e.isTrusted && e.key !== 'Escape') ativacao = true;
-}, true));
+let inicioToque = null;
+const ARRASTE = 16; // px: acima disso o toque virou arraste, que o Chrome não conta
+window.addEventListener('pointerdown', (e) => {
+  if (e.isTrusted) inicioToque = { x: e.clientX, y: e.clientY };
+}, true);
+window.addEventListener('pointerup', (e) => {
+  if (!e.isTrusted || !inicioToque) return;
+  if (Math.hypot(e.clientX - inicioToque.x, e.clientY - inicioToque.y) < ARRASTE) ativacao = true;
+  inicioToque = null;
+}, true);
+window.addEventListener('pointercancel', () => { inicioToque = null; }, true);
+window.addEventListener('click', (e) => { if (e.isTrusted) ativacao = true; }, true);
+window.addEventListener('keydown', (e) => {
+  if (e.isTrusted && !['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) ativacao = true;
+}, true);
+
+/** Houve toque ou tecla desde a última entrada criada? (só então o app pode criar outra) */
+export function temAtivacao() {
+  return ativacao;
+}
 
 /** Chamado depois de cada pushState: o toque que permitia a entrada nova foi usado. */
 export function entradaCriada() {
@@ -259,7 +277,7 @@ export function entradaCriada() {
 }
 
 /** Há uma entrada deste mesmo documento logo à frente no histórico? (Navigation API) */
-function frenteReaproveitavel() {
+export function frenteReaproveitavel() {
   const n = window.navigation;
   if (!n || !n.currentEntry || !n.canGoForward || typeof n.entries !== 'function') return false;
   const prox = n.entries()[n.currentEntry.index + 1];
@@ -267,25 +285,35 @@ function frenteReaproveitavel() {
 }
 
 /**
- * Põe uma entrada nova (estado, url) logo depois da atual. Com toque, pushState; sem toque, avança para a
- * entrada da frente e a troca por esta (replaceState), sem criar entrada nenhuma. Sem toque e sem entrada à
- * frente, cria do mesmo jeito (não há outra saída).
+ * Avança para a entrada da frente e a troca por (estado, url), sem criar entrada nova. depois: roda quando
+ * terminar. Só chamar com frenteReaproveitavel().
+ */
+export function avancarReaproveitando(estado, url, depois = null) {
+  voltasPendentes += 1;
+  aoTerminarVolta.push(() => {
+    const titulo = document.title;
+    history.replaceState(estado, '', url);
+    // A entrada reaproveitada guarda o título da outra tela: reaplica o desta.
+    document.title = titulo + ' ';
+    document.title = titulo;
+    if (depois) depois();
+  });
+  history.forward();
+}
+
+/**
+ * Põe uma entrada de popup (estado, url) logo depois da atual. Com toque, pushState; sem toque, reaproveita a
+ * entrada da frente. Sem toque e sem entrada à frente, não põe nada (devolve false): o popup fica sem entrada.
  */
 function empilharEntrada(estado, url) {
-  if (!ativacao && frenteReaproveitavel()) {
-    voltasPendentes += 1;
-    const titulo = document.title;
-    aoTerminarVolta.push(() => {
-      history.replaceState(estado, '', url);
-      // A entrada reaproveitada guarda o título da outra tela: reaplica o desta.
-      document.title = titulo + ' ';
-      document.title = titulo;
-    });
-    history.forward();
-    return;
+  if (ativacao) {
+    history.pushState(estado, '', url);
+    entradaCriada();
+    return true;
   }
-  history.pushState(estado, '', url);
-  entradaCriada();
+  if (!frenteReaproveitavel()) return false;
+  avancarReaproveitando(estado, url);
+  return true;
 }
 
 // O avanço para reaproveitar uma entrada de outra tela dispara um hashchange que já não vale (o endereço
@@ -306,12 +334,12 @@ export function registrarPopup(fechar, aoVoltar = null) {
   // o Chrome voltar uma entrada a mais (a volta é contada a partir da entrada de antes do pushState).
   const empurrar = () => {
     if (reg.solto) return;
-    empilharEntrada({ ...(history.state || {}), popup: true }, location.href);
-    reg.empurrado = true;
+    reg.empurrado = empilharEntrada({ ...(history.state || {}), popup: true }, location.href);
+    reg.tentou = true;
   };
   if (voltasPendentes) depoisDasVoltas.push(empurrar);
   else empurrar();
-  return function soltar() {
+  const soltar = function soltar() {
     const i = popups.indexOf(reg);
     if (i < 0) return;
     popups.splice(i, 1);
@@ -324,6 +352,9 @@ export function registrarPopup(fechar, aoVoltar = null) {
       history.back();
     }
   };
+  /** Ficou sem entrada no histórico (aberto sem toque e sem entrada à frente)? */
+  soltar.semEntrada = () => !!reg.tentou && !reg.empurrado && !reg.solto;
+  return soltar;
 }
 
 /** Fecha todos os popups abertos (antes de trocar de tela). */
@@ -364,11 +395,13 @@ export function tratarVoltaPopup() {
     return true;
   }
   const reg = popups[popups.length - 1];
-  if (reg) {
+  if (reg && reg.empurrado) {
     popups.pop();
     (reg.aoVoltar || reg.fechar)();
     return true;
   }
+  // Popups sem entrada no histórico (abertos sem toque): o voltar já saiu da tela; eles só fecham.
+  if (reg) [...popups].reverse().forEach((p) => p.fechar());
   return false;
 }
 
@@ -419,6 +452,12 @@ function agendarProtecao() {
 function atualizarProtecao() {
   if (saindo || voltasPendentes) return;
   const sujo = temAlteracoes();
+  // Proteção que ficou sem entrada no histórico: com um toque, refaz (agora com entrada).
+  if (soltarGuarda && soltarGuarda.semEntrada() && popups.length === 1 && temAtivacao()) {
+    const s = soltarGuarda;
+    soltarGuarda = null;
+    s();
+  }
   if (sujo && !soltarGuarda && !popups.length) {
     const fechar = () => {
       const s = soltarGuarda;

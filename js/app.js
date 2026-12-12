@@ -6,6 +6,7 @@ import { aoErroTardio, definirEmbrulho } from './acoes.js';
 import { db, entrar, sair, aoMudarUsuario } from './banco.js';
 import {
   esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar, entradaCriada,
+  temAtivacao, frenteReaproveitavel, avancarReaproveitando,
   escurecerBarraStatus, definirBarraSemInternet, mostrarCarregando, esconderCarregando,
 } from './ui.js';
 import { mascaraReais, soDigitos, posicaoCursor } from './regras.js';
@@ -163,6 +164,20 @@ export function ir(rota, { substituir = false, animacao, deslocamento = 0, memor
   // Entre telas principais (barra de baixo), as telas correm de lado, na ordem da barra.
   const anim = animacaoAbas(rotaAtual().caminho, rota.split('?')[0]) || (animacao === undefined ? (substituir ? null : 'avanca') : animacao);
   guardarRolagem();
+  // Sem toque (ex.: trocar de aba arrastando), uma entrada nova faria o Chrome pular o app inteiro no voltar:
+  // reaproveita a entrada da frente ou, sem ela, troca a atual.
+  if (!substituir && !temAtivacao()) {
+    if (frenteReaproveitavel()) {
+      posAtual += 1;
+      for (const k of [...rolagens.keys()]) if (k >= posAtual) rolagens.delete(k);
+      for (const k of [...hashesPorPos.keys()]) if (k > posAtual) hashesPorPos.delete(k);
+      hashesPorPos.set(posAtual, url);
+      semAnimAtual = !anim;
+      avancarReaproveitando({ app: true, pos: posAtual, semAnim: !anim }, url, () => desenhar({ animacao: anim, deslocamento, memoria }));
+      return;
+    }
+    substituir = true;
+  }
   if (substituir) {
     history.replaceState({ app: true, pos: posAtual, semAnim: !anim }, '', url);
     rolagens.delete(posAtual);
