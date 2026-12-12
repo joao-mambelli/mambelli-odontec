@@ -1,17 +1,17 @@
 /**
  * Tela 5. Estatísticas do ano. Os números vêm do resumo do ano (estatisticas/{ano}), somado a cada OS gravada.
  * Números do topo e listas: OS concluídas, no ano da conclusão.
- * Gráfico de serviços: azul = concluídas (mês da conclusão), laranja = abertas e reabertas (mês da expedição),
- * cinza = sem cobrança. Gráfico de valores: verde = pago (mês do pagamento), vermelho = não pago (mês da
+ * Gráfico de serviços: azul = concluídas (mês da conclusão), laranja = abertas e reabertas (mês da expedição);
+ * a sem cobrança fica listrada na cor da situação. Gráfico de valores: verde = pago (mês do pagamento), vermelho = não pago (mês da
  * expedição). Ver datasDaOS (modelo.js).
  * Tocar numa coluna abre a janela do mês: no de serviços, as OS com a situação; no de valores, o resumo e as OS
  * que faltam receber (lidas na hora, dados.osDoMes). Tocar numa OS abre a OS; voltar reabre a janela.
  */
 import * as dados from '../dados.js';
 import { esc, barraInferior, registrarPopup } from '../ui.js';
-import { milComVirgula, formatarReais, tiposDaOS, pagamentoOS } from '../regras.js';
+import { milComVirgula, formatarReais, tiposDaOS, pagamentoOS, maiusculas } from '../regras.js';
 import { seloSituacao, seloPagamento } from './os-lista.js';
-import { lerEstatisticas } from '../modelo.js';
+import { lerEstatisticas, resumoServicosMes } from '../modelo.js';
 
 const SIGLAS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -49,7 +49,24 @@ function barras(partes, rotulo, descricao, qual) {
     <div class="siglas" aria-hidden="true">${SIGLAS.map((s) => `<span>${s}</span>`).join('')}</div>`;
 }
 
-const legenda = (itens) => `<div class="legenda-grafico" aria-hidden="true">${itens.map(([t, c]) => `<span><i class="${c}"></i>${t}</span>`).join('')}</div>`;
+/**
+ * Lista em barras horizontais: itens [[nome, n]] do maior para o menor; a maior barra ocupa a linha toda.
+ * O nome fica dentro da barra, em duas camadas: preta embaixo e branca recortada no tamanho da barra
+ * (o pedaço do nome sobre o verde fica branco; o que passa da barra, preto). O número fica à direita.
+ */
+function barrasHorizontais(itens) {
+  const max = itens[0][1];
+  return `<div class="barras-h">${itens.map(([nome, n]) => {
+    const p = Math.round((n / max) * 1000) / 10;
+    const t = esc(maiusculas(nome));
+    return `<div class="barra-h-linha">
+      <div class="barra-h"><span class="barra-h-cheio" style="width:${p}%"></span><span class="barra-h-texto">${t}</span><span class="barra-h-texto barra-h-branco" style="clip-path:inset(0 ${Math.round((100 - p) * 10) / 10}% 0 0)" aria-hidden="true">${t}</span></div>
+      <strong class="barra-h-n">${n}</strong>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+const legenda = (itens, classe = '') => `<div class="legenda-grafico ${classe}" aria-hidden="true">${itens.map(([t, c]) => `<span><i class="${c}"></i>${t}</span>`).join('')}</div>`;
 
 export function telaEstatisticas({ raiz }) {
   const anoAtual = new Date().getFullYear();
@@ -60,11 +77,10 @@ export function telaEstatisticas({ raiz }) {
   function desenhar() {
     const ano = anoEscolhido;
     const est = lerEstatisticas(dados.estatisticas(ano));
-    const ranking = (titulo, itens, vazio) => `<section aria-label="${esc(titulo)}" class="cartao por-tipo">
-          <span class="forte">${esc(titulo)}</span>
-          ${itens.length ? itens.map(([t, n]) => `<span>${esc(t)} <strong>${n}</strong></span>`).join('') : `<span class="mudo">${vazio}</span>`}
+    const ranking = (titulo, itens, vazio) => `<section aria-label="${esc(titulo)}" class="cartao painel painel-lista">
+          <h2 class="faixa-titulo">${esc(titulo)}</h2>
+          ${itens.length ? barrasHorizontais(itens) : `<p class="vazio vazio-peq">${vazio}</p>`}
         </section>`;
-    const maxCli = est.clientes.length ? est.clientes[0].n : 0;
     const descMeses = 'Serviços por mês em ' + ano + ': concluídos, abertos e sem cobrança. Toque num mês para ver a lista.';
     const descValor = 'Valor dos serviços por mês em ' + ano + ', em reais: pago e não pago. Toque num mês para ver os valores.';
     raiz.innerHTML = `<div class="tela">
@@ -80,27 +96,21 @@ export function telaEstatisticas({ raiz }) {
           <div class="cartao numero"><span class="n n-grande sem-quebra">${milComVirgula(est.faturado)} mil</span><span class="r">Valor dos serviços (R$)</span></div>
         </div>
         <section aria-label="Serviços por mês" class="cartao painel">
-          <h2>Serviços por mês</h2>
-          ${legenda([['Concluídas', 'barra-concluida'], ['Abertas', 'barra-aberta'], ['Sem cobrança', 'barra-semcob']])}
-          ${barras([{ valores: est.concluidasMes, classe: 'barra-concluida' }, { valores: est.abertasMes, classe: 'barra-aberta' },
-            { valores: est.semCobrancaMes, classe: 'barra-semcob' }], (v) => v, descMeses, 'servicos')}
+          <h2 class="faixa-titulo">Serviços por mês</h2>
+          ${legenda([['Concluídas', 'barra-concluida'], ['Concluídas sem cobrança', 'barra-concluida-semcob'],
+            ['Abertas', 'barra-aberta'], ['Abertas sem cobrança', 'barra-aberta-semcob']], 'legenda-quatro')}
+          ${barras([{ valores: est.concluidasMes, classe: 'barra-concluida' }, { valores: est.concluidasSemCobMes, classe: 'barra-concluida-semcob' },
+            { valores: est.abertasMes, classe: 'barra-aberta' }, { valores: est.abertasSemCobMes, classe: 'barra-aberta-semcob' }], (v) => v, descMeses, 'servicos')}
         </section>
         <section aria-label="Valor dos serviços por mês" class="cartao painel">
-          <div class="painel-cab"><h2>Valor dos serviços por mês</h2></div>
+          <h2 class="faixa-titulo">Valor dos serviços por mês</h2>
           <span class="dica dica-grafico">Em R$ mil. Total das OS do mês, excluindo cortesias, orçamentos e garantias.</span>
           ${legenda([['Pago', 'barra-pago'], ['Não pago', 'barra-naopago']])}
           ${barras([{ valores: est.pagoMes, classe: 'barra-pago' }, { valores: est.naoPagoMes, classe: 'barra-naopago' }], milComVirgula, descValor, 'valor')}
         </section>
-        <section aria-label="Clientes mais atendidos" class="cartao painel">
-          <h2>Clientes mais atendidos</h2>
-          ${est.clientes.length ? est.clientes.map((c) => `<div class="ranking">
-            <div class="ranking-linha"><span>${esc(c.nome)}</span><span class="forte">${c.n}</span></div>
-            <div class="trilho"><div class="trilho-cheio" style="width:${Math.round((c.n / maxCli) * 100)}%"></div></div>
-          </div>`).join('') : '<p class="vazio vazio-peq">Nenhum serviço neste ano.</p>'}
-        </section>
-        ${ranking('Por tipo de OS', est.porTipoOS, 'Nenhum serviço')}
-        ${ranking('Por tipo de equipamento', est.equipamentos, 'Nenhum equipamento')}
-        ${ranking('Procedimentos mais feitos', est.procedimentos, 'Nenhum procedimento')}
+        ${ranking('Clientes mais atendidos', est.clientes.map((c) => [c.nome, c.n]), 'Nenhum serviço neste ano.')}
+        ${ranking('Por tipo de OS', est.porTipoOS, 'Nenhum serviço neste ano.')}
+        ${ranking('Por tipo de equipamento', est.equipamentos, 'Nenhum equipamento neste ano.')}
       </main>
       ${barraInferior('estatisticas')}
     </div>`;
@@ -125,12 +135,12 @@ export function telaEstatisticas({ raiz }) {
 
 // ---------- Janela do mês ----------
 
-/** Linha da OS na janela: no de serviços, a situação (a sem cobrança mostra o selo cinza); no de valores, o pagamento. */
+/** Linha da OS na janela: no de serviços, a situação (a sem cobrança se vê pelo "—" no valor); no de valores, o pagamento. */
 function linhaOS(os, valor) {
   const pg = pagamentoOS(os);
   const dia = String(os.DataExpedicao || '').slice(0, 5);
   const sub = ['OS ' + os.numero, dia, valor ? '' : tiposDaOS(os).join(', ')].filter(Boolean).join(' · ');
-  const selo = valor || pg === 'semcobranca' ? seloPagamento(os) : seloSituacao(os);
+  const selo = valor ? seloPagamento(os) : seloSituacao(os);
   return `<a href="#/os/${esc(os.ID)}" class="linha-mes" data-os>
     <span class="linha-mes-textos"><span class="t">${esc(os.ClienteNome || dados.nomeCliente(os.ClienteID))}</span><span class="d">${esc(sub)}</span><span class="selos">${selo}</span></span>
     <span class="linha-mes-valor"><span class="v">${pg === 'semcobranca' ? '—' : esc(formatarReais(os.Total))}</span></span>
@@ -151,8 +161,7 @@ function abrirMes(raiz, { ano, mes, qual }, est) {
   const aReceber = est.naoPagoMes[i];
   const titulo = MESES[i] + ' de ' + ano;
   // Valores: as contagens vêm da lista (lida logo abaixo).
-  const sub = valor ? '' : [conta(est.concluidasMes[i], 'concluído', 'concluídos'), conta(est.abertasMes[i], 'aberto', 'abertos'),
-    est.semCobrancaMes[i] ? est.semCobrancaMes[i] + ' sem cobrança' : ''].filter(Boolean).join(', ');
+  const sub = valor ? '' : resumoServicosMes(est, i);
   const resumo = valor ? `<div class="mes-resumo">
       <div class="mes-linha"><span><i class="barra-pago"></i>Pago</span><strong>${esc(formatarReais(pago))}</strong></div>
       <div class="mes-linha"><span><i class="barra-naopago"></i>Não pago</span><strong>${esc(formatarReais(aReceber))}</strong></div>

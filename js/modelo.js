@@ -539,9 +539,18 @@ export function servicoDoEquipamento(os, equipamentoId) {
 // ---------- Estatísticas ----------
 
 /**
+ * Campo do gráfico de serviços em estatisticas/{ano}: a cor é a da situação (concluída azul, aberta laranja) e a
+ * sem cobrança fica listrada na mesma cor. Até a versão 108 a sem cobrança ia toda para semCobrancaMes (cinza).
+ */
+export const CAMPO_SERIE = {
+  concluida: { comCobranca: 'concluidasMes', semCobranca: 'concluidasSemCobMes' },
+  aberta: { comCobranca: 'abertasMes', semCobranca: 'abertasSemCobMes' },
+};
+
+/**
  * O que a OS soma nas estatísticas (null: não soma). tiposEquip: tipo de cada equipamento da OS (Map id → tipo).
  *   servico: só a concluída, no ano da conclusão: números do topo e listas (clientes, tipos, procedimentos...);
- *   serie:   a coluna do gráfico de serviços (concluidasMes, abertasMes ou semCobrancaMes);
+ *   serie:   a coluna do gráfico de serviços, pela situação e se tem cobrança (CAMPO_SERIE);
  *   valor:   a coluna do gráfico de valores (pagoMes ou naoPagoMes, em centavos), menos a sem cobrança.
  */
 export function contabilOS(os, tiposEquip) {
@@ -561,7 +570,7 @@ export function contabilOS(os, tiposEquip) {
       procs: (os.procedimentos || []).map((p) => p.Nome),
       equips: (os.itens || []).map((i) => tiposEquip.get(i.EquipamentoID) || 'Outro'),
     } : null,
-    serie: { ...am(serv), campo: pg === 'semcobranca' ? 'semCobrancaMes' : conc ? 'concluidasMes' : 'abertasMes' },
+    serie: { ...am(serv), campo: CAMPO_SERIE[conc ? 'concluida' : 'aberta'][pg === 'semcobranca' ? 'semCobranca' : 'comCobranca'] },
     valor: valor ? { ...am(valor), campo: pg === 'paga' ? 'pagoMes' : 'naoPagoMes', total } : null,
   };
 }
@@ -621,7 +630,10 @@ export function deltaEstatisticas(antes, depois) {
 }
 
 const MESES = 12;
-const ranking = (mapa, n) => Object.entries(mapa || {}).filter(([, v]) => v > 0)
+/** Clientes mostrados em "Clientes mais atendidos". */
+export const MAX_CLIENTES = 10;
+/** Entradas com valor, da maior para a menor (empate: ordem alfabética); sem n, todas. */
+const ranking = (mapa, n = Infinity) => Object.entries(mapa || {}).filter(([, v]) => v > 0)
   .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'pt-BR')).slice(0, n);
 
 /** Documento estatisticas/{ano} → o formato que a tela usa (o mesmo de estatisticasServicos). */
@@ -635,12 +647,27 @@ export function lerEstatisticas(doc) {
     faturado: (d.faturado || 0) / 100,
     concluidasMes: mes(d.concluidasMes),
     abertasMes: mes(d.abertasMes),
-    semCobrancaMes: mes(d.semCobrancaMes),
+    concluidasSemCobMes: mes(d.concluidasSemCobMes),
+    abertasSemCobMes: mes(d.abertasSemCobMes),
     pagoMes: mes(d.pagoMes, (c) => c / 100),
     naoPagoMes: mes(d.naoPagoMes, (c) => c / 100),
-    clientes: ranking(d.porCliente, 5).map(([id, n]) => ({ id, nome: nomes[id] || 'Cliente', n })),
-    porTipoOS: ranking(d.porTipoOS, 10),
-    procedimentos: ranking(d.porProc, 5),
-    equipamentos: ranking(d.porEquip, 10),
+    // Clientes: os 10 mais atendidos. Tipos de OS e de equipamento: todos com serviço no ano.
+    // Os procedimentos continuam somados em porProc, mas a tela não os mostra.
+    clientes: ranking(d.porCliente, MAX_CLIENTES).map(([id, n]) => ({ id, nome: nomes[id] || 'Cliente', n })),
+    porTipoOS: ranking(d.porTipoOS),
+    equipamentos: ranking(d.porEquip),
   };
+}
+
+/**
+ * Texto da janela do mês no gráfico de serviços (i: 0 a 11), contando como as colunas:
+ * "5 concluídos (1 sem cobrança), 2 abertos".
+ */
+export function resumoServicosMes(est, i) {
+  const parte = (com, sem, um, varios) => {
+    const n = com[i] + sem[i];
+    return n + ' ' + (n === 1 ? um : varios) + (sem[i] ? ` (${sem[i]} sem cobrança)` : '');
+  };
+  return parte(est.concluidasMes, est.concluidasSemCobMes, 'concluído', 'concluídos') + ', '
+    + parte(est.abertasMes, est.abertasSemCobMes, 'aberto', 'abertos');
 }

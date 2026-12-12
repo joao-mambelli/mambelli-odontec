@@ -156,10 +156,16 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   assert.equal(r[2027].porProc.Laudo, -1);
   assert.deepEqual(r[2027].concluidasMes, { 1: -1 });
   assert.deepEqual(r[2026], { abertasMes: { 12: 1 } });
-  // Sem cobrança: cinza no gráfico de serviços (em qualquer situação) e fora do de valores.
+  // Sem cobrança: no gráfico de serviços, listrada na cor da situação (no mesmo mês); fora do de valores.
   const cort = m.contabilOS({ ...os, Tipos: 'Cortesia', Situacao: 'Aberta' }, tiposEquip);
-  assert.deepEqual(cort.serie.campo, 'semCobrancaMes');
+  assert.deepEqual(cort.serie, { ano: 2026, mes: 12, campo: 'abertasSemCobMes' });
   assert.equal(cort.valor, null);
+  assert.deepEqual(m.contabilOS({ ...os, Total: 0 }, tiposEquip).serie, { ano: 2027, mes: 1, campo: 'concluidasSemCobMes' });
+  assert.equal(m.contabilOS({ ...os, Tipos: 'Garantia', Situacao: 'Reaberta' }, tiposEquip).serie.campo, 'abertasSemCobMes');
+  // Concluir uma cortesia aberta: sai de "aberta sem cobrança" (expedição) e entra em "concluída sem cobrança" (conclusão).
+  const dc = m.deltaEstatisticas(cort, m.contabilOS({ ...os, Tipos: 'Cortesia' }, tiposEquip));
+  assert.deepEqual(dc[2026].abertasSemCobMes, { 12: -1 });
+  assert.deepEqual(dc[2027].concluidasSemCobMes, { 1: 1 });
   assert.equal(m.contabilOS({ ...os, Tipos: 'Cortesia' }, tiposEquip).servico.total, 0);
   assert.equal(m.contabilOS({ ...os, ExcluidoEm: 'x' }, tiposEquip), null);
   // O que a OS somava até a versão 107 (formato antigo) sai do topo e das listas.
@@ -182,6 +188,34 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   assert.equal(lido.abertasMes[11], 0);
   assert.equal(lido.clientesAtendidos, 1);
   assert.deepEqual(lido.clientes, [{ id: 'c1', nome: 'Ana', n: 1 }]);
+  assert.equal(lido.concluidasSemCobMes[0], 0);
+  assert.equal(lido.abertasSemCobMes[11], 0);
+  assert.equal('procedimentos' in lido, false);
+});
+
+test('estatísticas: listas (10 clientes; todos os tipos de OS e de equipamento)', () => {
+  const porCliente = Object.fromEntries(Array.from({ length: 12 }, (_, k) => ['c' + k, k + 1]));
+  const porTipoOS = Object.fromEntries(m.TIPOS_OS.map((t, k) => [t, k + 1]));
+  const porEquip = Object.fromEntries(Array.from({ length: 14 }, (_, k) => ['Tipo ' + k, 1]));
+  const lido = m.lerEstatisticas({ porCliente: { ...porCliente, zero: 0 }, porTipoOS, porEquip, nomes: { c11: 'Maior' } });
+  assert.equal(m.MAX_CLIENTES, 10);
+  assert.equal(lido.clientes.length, 10);
+  assert.deepEqual(lido.clientes[0], { id: 'c11', nome: 'Maior', n: 12 });
+  assert.equal(lido.clientes[9].n, 3);
+  assert.equal(lido.clientesAtendidos, 12);
+  assert.equal(lido.porTipoOS.length, m.TIPOS_OS.length);
+  assert.equal(lido.equipamentos.length, 14);
+  // Empate: ordem alfabética.
+  assert.deepEqual(lido.equipamentos.slice(0, 3).map(([t]) => t), ['Tipo 0', 'Tipo 1', 'Tipo 10']);
+});
+
+test('estatísticas: texto da janela do mês de serviços', () => {
+  const est = m.lerEstatisticas({
+    concluidasMes: { 11: 4 }, concluidasSemCobMes: { 11: 1 }, abertasMes: { 11: 2, 12: 1 }, abertasSemCobMes: { 12: 1 },
+  });
+  assert.equal(m.resumoServicosMes(est, 10), '5 concluídos (1 sem cobrança), 2 abertos');
+  assert.equal(m.resumoServicosMes(est, 11), '0 concluídos, 2 abertos (1 sem cobrança)');
+  assert.equal(m.resumoServicosMes(m.lerEstatisticas({ concluidasMes: { 1: 1 }, abertasMes: { 1: 1 } }), 0), '1 concluído, 1 aberto');
 });
 
 test('data escolhida na folha de concluir ou pagar', () => {

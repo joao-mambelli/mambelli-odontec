@@ -408,9 +408,12 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .seletor-ano { min-height: 40px; border: 1px solid var(--borda); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 0.875rem; font-weight: 600; background: #FFFFFF; color: var(--texto); }
 .painel { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; }
 .painel h2 { margin: 0; font-size: 0.875rem; font-weight: 700; }
-.painel-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.total-ano { font-size: 0.8125rem; font-weight: 700; color: var(--primaria); }
-.dica-grafico { font-size: 0.6875rem; margin-top: -6px; }
+/* Título do card: faixa no verde de destaque (escurecido para o branco ser lido), 56 px, encostada nas bordas do card. */
+.painel .faixa-titulo {
+  margin: -14px -14px 0; min-height: 56px; padding: 0 14px; box-sizing: border-box; display: flex; align-items: center;
+  background: #1B7F6C; color: #FFFFFF; font-size: 1rem; border-radius: 13px 13px 0 0;
+}
+.dica-grafico { font-size: 0.6875rem; }
 .grafico { height: 130px; display: flex; align-items: flex-end; gap: 6px; border-bottom: 1px solid var(--borda); }
 .coluna { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; height: 100%; }
 .rot-barra { font-size: 0.625rem; font-weight: 600; color: var(--mudo); white-space: nowrap; }
@@ -431,12 +434,19 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .coluna-toque .rot-barra { padding-bottom: 3px; }
 .siglas { display: flex; gap: 6px; }
 .siglas span { flex: 1; text-align: center; font-size: 0.625rem; color: var(--mudo); }
-.ranking { display: flex; flex-direction: column; gap: 4px; }
-.ranking-linha { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8125rem; }
-.trilho { height: 8px; border-radius: 4px; background: var(--divisa); }
-.trilho-cheio { height: 8px; border-radius: 4px; background: var(--primaria); }
-.por-tipo { border-radius: 14px; padding: 12px 14px; display: flex; flex-wrap: wrap; column-gap: 14px; row-gap: 6px; align-items: center; font-size: 0.8125rem; }
-.por-tipo .forte { font-weight: 700; font-size: 0.875rem; }
+/* Listas (clientes, tipos de OS e de equipamento) em barras horizontais da altura de uma linha de texto.
+   O nome vai em duas camadas: preta embaixo e branca recortada no tamanho da barra (estatisticas.js). */
+.painel-lista { padding-bottom: 14px; }
+.barras-h { display: flex; flex-direction: column; gap: 6px; }
+.barra-h-linha { display: flex; align-items: center; gap: 10px; }
+.barra-h { flex: 1; min-width: 0; position: relative; height: 1.875rem; }
+.barra-h-cheio { position: absolute; left: 0; top: 0; bottom: 0; background: var(--primaria); border-radius: 6px; }
+.barra-h-texto {
+  position: absolute; inset: 0; padding: 0 10px; line-height: 1.875rem; font-size: 0.8125rem; font-weight: 600;
+  color: var(--texto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.barra-h-branco { color: #FFFFFF; }
+.barra-h-n { flex: none; min-width: 22px; text-align: right; font-size: 0.875rem; font-weight: 700; }
 
 /* ---------- Folhas (confirmações) ---------- */
 .folha-fundo { position: absolute; inset: 0; z-index: 900; background: rgba(22, 32, 28, 0); display: flex; align-items: flex-end; transition: background 0.2s ease-in; }
@@ -944,7 +954,8 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .fim-lista { height: 1px; }
 
 /* ---------- Cores de situação e pagamento (versão 108) ----------
-   Aberta e reaberta: laranja · Concluída: azul · Não pago: vermelho · Pago: verde · Sem cobrança: cinza. */
+   Aberta e reaberta: laranja · Concluída: azul · Não pago: vermelho · Pago: verde · Sem cobrança: cinza
+   (no gráfico de serviços, a sem cobrança fica listrada na cor da situação). */
 .st-aberta { background: #FDF1E0; color: #7F3D05; }
 .st-concluida { background: #E6EEF8; color: #1F4E8A; }
 .pg-paga { color: #1E6B40; }
@@ -976,7 +987,11 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 /* Gráficos das Estatísticas. */
 .barra-concluida { background: #3B78C4; }
 .barra-aberta { background: #E08A1E; }
-.barra-semcob { background: #B5BCB8; }
+.barra-concluida-semcob { background: repeating-linear-gradient(135deg, #3B78C4 0 4px, #B9CFEB 4px 8px); }
+.barra-aberta-semcob { background: repeating-linear-gradient(135deg, #E08A1E 0 4px, #F5CF9E 4px 8px); }
+.legenda-grafico i.barra-concluida-semcob { background: repeating-linear-gradient(135deg, #3B78C4 0 2px, #B9CFEB 2px 4px); }
+.legenda-grafico i.barra-aberta-semcob { background: repeating-linear-gradient(135deg, #E08A1E 0 2px, #F5CF9E 2px 4px); }
+.legenda-grafico.legenda-quatro { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
 .barra-pago { background: #2E8B57; }
 .barra-naopago { background: #C0392B; }
 .legenda-grafico { flex-wrap: wrap; row-gap: 4px; }
