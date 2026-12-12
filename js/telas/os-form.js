@@ -344,6 +344,8 @@ export function telaFormOS({ raiz }) {
       const id = sel.value;
       f.fechar();
       r.itemEditando = { idx: -1, item: novoItem(id) };
+      // Voltando da tela do equipamento sem salvá-lo na OS, a folha reabre com ele escolhido.
+      r.reabrirEscolha = id;
       ir('os/form/equip');
     });
   }
@@ -400,6 +402,12 @@ export function telaFormOS({ raiz }) {
   desenhar();
   // Volta do cadastro de equipamento: reabre a folha com o equipamento novo escolhido, depois que a
   // troca de tela (e o hashchange, que fecharia a folha) terminou.
+  // Voltando da tela do equipamento aberta pela folha (sem salvar o equipamento na OS): a folha reabre como
+  // estava, com o equipamento escolhido.
+  if (r.reabrirEscolha && !r.equipEscolhido) {
+    r.equipEscolhido = r.reabrirEscolha;
+  }
+  delete r.reabrirEscolha;
   if (r.equipEscolhido) {
     const escolhido = r.equipEscolhido;
     delete r.equipEscolhido;
@@ -538,6 +546,7 @@ export function telaItemOS({ raiz }) {
     if (rem) rem.addEventListener('click', () => {
       r.itens.splice(ed.idx, 1);
       r.itemEditando = null;
+      delete r.reabrirEscolha;
       voltar('os/form');
     });
     raiz.querySelector('[data-salvar]').addEventListener('click', salvar);
@@ -553,6 +562,7 @@ export function telaItemOS({ raiz }) {
     if (ed.idx >= 0) r.itens[ed.idx] = it;
     else r.itens.push(it);
     r.itemEditando = null;
+    delete r.reabrirEscolha; // o equipamento entrou na OS: a folha não reabre
     voltar('os/form');
   }
 

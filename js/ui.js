@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 112;
+export const VERSAO_APP = 113;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -322,6 +322,16 @@ window.addEventListener('hashchange', (e) => {
   if (e.newURL !== location.href) e.stopImmediatePropagation();
 }, true);
 
+/** Um CloseWatcher novo, ou null onde ele não existe (aí o popup usa uma entrada no histórico). */
+function criarVigia() {
+  if (typeof window.CloseWatcher !== 'function') return null;
+  try {
+    return new window.CloseWatcher();
+  } catch (e) {
+    return null;
+  }
+}
+
 /**
  * Registra um popup aberto. fechar: fecha o popup. Devolve soltar(), para chamar ao fechar.
  * aoVoltar (opcional): chamado no lugar de fechar quando o popup sai pelo "voltar" do Android.
@@ -329,6 +339,32 @@ window.addEventListener('hashchange', (e) => {
 export function registrarPopup(fechar, aoVoltar = null) {
   const reg = { fechar, aoVoltar, empurrado: false, solto: false };
   popups.push(reg);
+  // Com o CloseWatcher (Chrome), o popup não ganha entrada no histórico: o gesto/botão "voltar" vira um pedido
+  // de "fechar" para o vigia, como no "Carregando". Sem troca de página, o Chrome não mostra a animação de
+  // voltar para outra tela quando o que vai acontecer é só fechar o popup (ou abrir "Descartar alterações?").
+  const vigia = criarVigia();
+  if (vigia) {
+    reg.vigia = vigia;
+    vigia.addEventListener('close', () => {
+      const i = popups.indexOf(reg);
+      if (reg.solto || i < 0) return;
+      popups.splice(i, 1);
+      reg.solto = true;
+      (reg.aoVoltar || reg.fechar)();
+      // Sem troca no histórico não há popstate: a proteção de alterações (se a tela ainda tiver alterações)
+      // é refeita aqui, senão o próximo "voltar" sairia da tela sem perguntar.
+      agendarProtecao();
+    });
+    const soltarVigia = function soltar() {
+      const i = popups.indexOf(reg);
+      if (i < 0) return;
+      popups.splice(i, 1);
+      reg.solto = true;
+      vigia.destroy();
+    };
+    soltarVigia.semEntrada = () => false;
+    return soltarVigia;
+  }
   // Com uma volta do app ainda em andamento (ex.: a folha "Excluir" acabou de fechar e o carregando abre
   // no mesmo toque), a entrada nova só entra depois dela. Um pushState no meio de uma volta pendente faz
   // o Chrome voltar uma entrada a mais (a volta é contada a partir da entrada de antes do pushState).
@@ -395,7 +431,7 @@ export function tratarVoltaPopup() {
     return true;
   }
   const reg = popups[popups.length - 1];
-  if (reg && reg.empurrado) {
+  if (reg && reg.empurrado && !reg.vigia) {
     popups.pop();
     (reg.aoVoltar || reg.fechar)();
     return true;
@@ -407,8 +443,9 @@ export function tratarVoltaPopup() {
 
 // ---------- Alterações não salvas ----------
 // A tela de edição informa (alterado) se há algo mudado e não salvo. Enquanto houver, ela ganha uma
-// entrada extra no histórico, na mesma tela (como um popup): o gesto/botão "voltar" do Android para nela
-// (o Chrome mostra a mesma tela no gesto) e abre a pergunta "Descartar alterações" / "Continuar alterando".
+// proteção registrada como um popup (com o CloseWatcher, um vigia do voltar; sem ele, uma entrada extra no
+// histórico, na mesma tela): o gesto/botão "voltar" do Android para nela e abre a pergunta
+// "Descartar alterações" / "Continuar alterando".
 // O botão voltar do cabeçalho (e "Cancelar") faz a mesma pergunta (app.js). Salvar, ir para uma subtela
 // ou outra ação da própria tela saem sem perguntar (ir() e voltar() fecham os popups, e esta entrada junto).
 
@@ -418,7 +455,7 @@ let soltarGuarda = null;
 let saindo = false; // saindo da tela: não recoloca a proteção até a próxima tela
 
 /** Fotografia comparável do estado de um formulário (sem os campos que só mudam a aparência). */
-const SO_APARENCIA = new Set(['editandoTexto', 'textoOrigem', 'itemEditando', 'inicial']);
+const SO_APARENCIA = new Set(['editandoTexto', 'textoOrigem', 'itemEditando', 'inicial', 'reabrirEscolha', 'equipEscolhido']);
 export function foto(estado) {
   return JSON.stringify(estado, (k, v) => (SO_APARENCIA.has(k) ? undefined : v));
 }

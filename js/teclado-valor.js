@@ -15,7 +15,7 @@
  * e a máscara é refeita mantendo o cursor depois do mesmo dígito.
  *
  * Fecha como o teclado normal: Pronto, tocar fora, arrastar (teclado.js tira o foco) e o "voltar" do
- * Android (o teclado é um popup com entrada no histórico, ver registrarPopup).
+ * Android (o teclado é um popup, ver registrarPopup).
  */
 import { registrarPopup } from './ui.js';
 import { ehCampoTexto } from './teclado.js';

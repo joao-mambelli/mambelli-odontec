@@ -9,6 +9,10 @@
 <meta name="robots" content="noindex">
 <title>Mambelli Odontec</title>
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+  // No computador (localhost, emuladores), o app se instala como "Odontec TESTE", separado do app de verdade.
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) document.querySelector('link[rel="manifest"]').href = 'manifest-teste.webmanifest';
+</script>
 <link rel="icon" href="icones/icone-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
 <link rel="preload" href="fontes/inter.woff2" as="font" type="font/woff2" crossorigin>
