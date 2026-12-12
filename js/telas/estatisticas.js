@@ -1,7 +1,8 @@
 /**
  * Tela 5. Estatísticas do ano. Os números vêm do resumo do ano (estatisticas/{ano}), somado a cada OS gravada.
- * Números do topo e listas: OS concluídas, no ano da conclusão.
- * Gráfico de serviços: azul = concluídas (mês da conclusão), laranja = abertas e reabertas (mês da expedição);
+ * Números do topo: OS concluídas, no ano da conclusão.
+ * Quadro "Quantidade de OS": toda OS (qualquer tipo, situação ou pagamento), pela conclusão ou, se não concluída,
+ * pela expedição. "Por mês" (gráfico de serviços): azul = concluídas (mês da conclusão), laranja = abertas e reabertas (mês da expedição);
  * a sem cobrança fica listrada na cor da situação. Gráfico de valores: verde = pago (mês do pagamento), vermelho = não pago (mês da
  * expedição). Ver datasDaOS (modelo.js).
  * Tocar numa coluna abre a janela do mês: no de serviços, as OS com a situação; no de valores, o resumo e as OS
@@ -77,11 +78,12 @@ export function telaEstatisticas({ raiz }) {
   function desenhar() {
     const ano = anoEscolhido;
     const est = lerEstatisticas(dados.estatisticas(ano));
-    const ranking = (titulo, itens, vazio) => `<section aria-label="${esc(titulo)}" class="cartao painel painel-lista">
-          <h2 class="faixa-titulo">${esc(titulo)}</h2>
+    // Bloco do quadro "Quantidade de OS": subtítulo e, embaixo, a lista em barras.
+    const ranking = (titulo, itens, vazio) => `<div class="bloco-painel">
+          <h3 class="subtitulo-painel">${esc(titulo)}</h3>
           ${itens.length ? barrasHorizontais(itens) : `<p class="vazio vazio-peq">${vazio}</p>`}
-        </section>`;
-    const descMeses = 'Serviços por mês em ' + ano + ': concluídos, abertos e sem cobrança. Toque num mês para ver a lista.';
+        </div>`;
+    const descMeses = 'OS por mês em ' + ano + ': concluídas, abertas e sem cobrança. Toque num mês para ver a lista.';
     const descValor = 'Valor dos serviços por mês em ' + ano + ', em reais: pago e não pago. Toque num mês para ver os valores.';
     raiz.innerHTML = `<div class="tela">
       <header class="cab-principal cab-centro">
@@ -95,22 +97,25 @@ export function telaEstatisticas({ raiz }) {
           <div class="cartao numero"><span class="n n-grande">${est.clientesAtendidos}</span><span class="r">Clientes atendidos</span></div>
           <div class="cartao numero"><span class="n n-grande sem-quebra">${milComVirgula(est.faturado)} mil</span><span class="r">Valor dos serviços (R$)</span></div>
         </div>
-        <section aria-label="Serviços por mês" class="cartao painel">
-          <h2 class="faixa-titulo">Serviços por mês</h2>
-          ${legenda([['Concluídas', 'barra-concluida'], ['Concluídas sem cobrança', 'barra-concluida-semcob'],
-            ['Abertas', 'barra-aberta'], ['Abertas sem cobrança', 'barra-aberta-semcob']], 'legenda-quatro')}
-          ${barras([{ valores: est.concluidasMes, classe: 'barra-concluida' }, { valores: est.concluidasSemCobMes, classe: 'barra-concluida-semcob' },
-            { valores: est.abertasMes, classe: 'barra-aberta' }, { valores: est.abertasSemCobMes, classe: 'barra-aberta-semcob' }], (v) => v, descMeses, 'servicos')}
-        </section>
         <section aria-label="Valor dos serviços por mês" class="cartao painel">
           <h2 class="faixa-titulo">Valor dos serviços por mês</h2>
           <span class="dica dica-grafico">Em R$ mil. Total das OS do mês, excluindo cortesias, orçamentos e garantias.</span>
           ${legenda([['Pago', 'barra-pago'], ['Não pago', 'barra-naopago']])}
           ${barras([{ valores: est.pagoMes, classe: 'barra-pago' }, { valores: est.naoPagoMes, classe: 'barra-naopago' }], milComVirgula, descValor, 'valor')}
         </section>
-        ${ranking('Clientes mais atendidos', est.clientes.map((c) => [c.nome, c.n]), 'Nenhum serviço neste ano.')}
-        ${ranking('Por tipo de OS', est.porTipoOS, 'Nenhum serviço neste ano.')}
-        ${ranking('Por tipo de equipamento', est.equipamentos, 'Nenhum equipamento neste ano.')}
+        <section aria-label="Quantidade de OS" class="cartao painel painel-lista">
+          <h2 class="faixa-titulo">Quantidade de OS</h2>
+          <div class="bloco-painel">
+            <h3 class="subtitulo-painel">Por mês</h3>
+            ${legenda([['Concluídas', 'barra-concluida'], ['Concluídas sem cobrança', 'barra-concluida-semcob'],
+              ['Abertas', 'barra-aberta'], ['Abertas sem cobrança', 'barra-aberta-semcob']], 'legenda-quatro')}
+            ${barras([{ valores: est.concluidasMes, classe: 'barra-concluida' }, { valores: est.concluidasSemCobMes, classe: 'barra-concluida-semcob' },
+              { valores: est.abertasMes, classe: 'barra-aberta' }, { valores: est.abertasSemCobMes, classe: 'barra-aberta-semcob' }], (v) => v, descMeses, 'servicos')}
+          </div>
+          ${ranking('Por clientes', est.clientes.map((c) => [c.nome, c.n]), 'Nenhuma OS neste ano.')}
+          ${ranking('Por tipo de OS', est.porTipoOS, 'Nenhuma OS neste ano.')}
+          ${ranking('Por tipo de equipamento', est.equipamentos, 'Nenhum equipamento neste ano.')}
+        </section>
       </main>
       ${barraInferior('estatisticas')}
     </div>`;

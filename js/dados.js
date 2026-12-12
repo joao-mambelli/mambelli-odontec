@@ -161,7 +161,7 @@ export const proximaOS = () => cfg.ultimaOS + 1;
 export function notarUltimaOS(n) { if (n > cfg.ultimaOS) cfg.ultimaOS = n; }
 export const modelo = (nome) => cfg.modelos[nome] || null;
 export const estatisticas = (ano) => cfg.estatisticas.get(ano) || null;
-export const anosEstatisticas = () => [...cfg.estatisticas.entries()].filter(([, d]) => (d.total || 0) > 0).map(([a]) => a);
+export const anosEstatisticas = () => [...cfg.estatisticas.entries()].filter(([, d]) => (d.total || 0) > 0 || (d.qtdOS || 0) > 0).map(([a]) => a);
 
 /*
  * Tipos: { ID, Nome, GeraCertificado, TextoModelo, ExcluidoEm, excluidoQuando }. Procedimentos: { ..., Tipo,

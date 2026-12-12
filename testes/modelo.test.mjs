@@ -155,7 +155,9 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   assert.equal(r[2027].total, -1);
   assert.equal(r[2027].porProc.Laudo, -1);
   assert.deepEqual(r[2027].concluidasMes, { 1: -1 });
-  assert.deepEqual(r[2026], { abertasMes: { 12: 1 } });
+  // No quadro "Quantidade de OS", passa do ano da conclusão (2027) para o da expedição (2026).
+  assert.deepEqual(r[2026], { abertasMes: { 12: 1 }, qtdOS: 1, qtdCliente: { c1: 1 }, qtdTipoOS: { 'Manutenção preventiva': 1 }, qtdEquip: { Autoclave: 1 }, nomes: { c1: 'Ana' } });
+  assert.equal(r[2027].qtdOS, -1);
   // Sem cobrança: no gráfico de serviços, listrada na cor da situação (no mesmo mês); fora do de valores.
   const cort = m.contabilOS({ ...os, Tipos: 'Cortesia', Situacao: 'Aberta' }, tiposEquip);
   assert.deepEqual(cort.serie, { ano: 2026, mes: 12, campo: 'abertasSemCobMes' });
@@ -197,7 +199,9 @@ test('estatísticas: listas (10 clientes; todos os tipos de OS e de equipamento)
   const porCliente = Object.fromEntries(Array.from({ length: 12 }, (_, k) => ['c' + k, k + 1]));
   const porTipoOS = Object.fromEntries(m.TIPOS_OS.map((t, k) => [t, k + 1]));
   const porEquip = Object.fromEntries(Array.from({ length: 14 }, (_, k) => ['Tipo ' + k, 1]));
-  const lido = m.lerEstatisticas({ porCliente: { ...porCliente, zero: 0 }, porTipoOS, porEquip, nomes: { c11: 'Maior' } });
+  const lido = m.lerEstatisticas({
+    porCliente: { ...porCliente, zero: 0 }, qtdCliente: { ...porCliente, zero: 0 }, qtdTipoOS: porTipoOS, qtdEquip: porEquip, nomes: { c11: 'Maior' },
+  });
   assert.equal(m.MAX_CLIENTES, 10);
   assert.equal(lido.clientes.length, 10);
   assert.deepEqual(lido.clientes[0], { id: 'c11', nome: 'Maior', n: 12 });
@@ -207,6 +211,49 @@ test('estatísticas: listas (10 clientes; todos os tipos de OS e de equipamento)
   assert.equal(lido.equipamentos.length, 14);
   // Empate: ordem alfabética.
   assert.deepEqual(lido.equipamentos.slice(0, 3).map(([t]) => t), ['Tipo 0', 'Tipo 1', 'Tipo 10']);
+});
+
+test('estatísticas: quadro "Quantidade de OS" conta toda OS, pela conclusão ou expedição', () => {
+  const tiposEquip = new Map([['c1', 'Compressor'], ['c2', 'Compressor'], ['a1', 'Autoclave']]);
+  const os = {
+    ExcluidoEm: '', Situacao: 'Aberta', DataExpedicao: '10/12/2026', ConcluidaEm: '', Tipos: 'Orçamento; Retirada',
+    Total: 0, Paga: 'FALSE', DataPagamento: '', ClienteID: 'x', ClienteNome: 'Bia', itens: [{ EquipamentoID: 'c1' }, { EquipamentoID: 'c2' }],
+    procedimentos: [],
+  };
+  // Aberta, sem cobrança, 2 tipos de OS e 2 compressores: entra no ano da expedição, 1 em cada tipo e 1 em COMPRESSOR.
+  const aberta = m.contabilOS(os, tiposEquip);
+  assert.deepEqual(aberta.quantidade, { ano: 2026, tipos: ['Orçamento', 'Retirada'], equips: ['Compressor'] });
+  const soma = m.deltaEstatisticas(null, aberta);
+  assert.equal(soma[2026].qtdOS, 1);
+  assert.deepEqual(soma[2026].qtdCliente, { x: 1 });
+  assert.deepEqual(soma[2026].qtdTipoOS, { Orçamento: 1, Retirada: 1 });
+  assert.deepEqual(soma[2026].qtdEquip, { Compressor: 1 });
+  assert.deepEqual(soma[2026].nomes, { x: 'Bia' });
+  assert.equal(soma[2026].total, undefined); // o topo continua só com as concluídas
+  // 2 compressores e 1 autoclave: 1 em cada tipo.
+  const misto = m.contabilOS({ ...os, itens: [...os.itens, { EquipamentoID: 'a1' }] }, tiposEquip);
+  assert.deepEqual(misto.quantidade.equips, ['Compressor', 'Autoclave']);
+  // Concluída em janeiro de 2027: sai de 2026 e entra em 2027 (ano da conclusão).
+  const concluida = m.contabilOS({ ...os, Situacao: 'Concluída', ConcluidaEm: '05/01/2027 09:30' }, tiposEquip);
+  assert.equal(concluida.quantidade.ano, 2027);
+  const d = m.deltaEstatisticas(aberta, concluida);
+  assert.equal(d[2026].qtdOS, -1);
+  assert.deepEqual(d[2026].qtdEquip, { Compressor: -1 });
+  assert.equal(d[2027].qtdOS, 1);
+  assert.deepEqual(d[2027].qtdCliente, { x: 1 });
+  // Paga ou não, com cobrança ou não: conta igual. Na lixeira: não conta.
+  assert.equal(m.contabilOS({ ...os, Tipos: 'Manutenção preventiva', Total: 300, Paga: 'TRUE' }, tiposEquip).quantidade.ano, 2026);
+  assert.equal(m.contabilOS({ ...os, ExcluidoEm: 'x' }, tiposEquip), null);
+  // Leitura: as listas vêm do qtd*; o "Clientes atendidos" do topo continua no porCliente.
+  const lido = m.lerEstatisticas({ ...soma[2026], porCliente: {} });
+  assert.equal(lido.qtdOS, 1);
+  assert.deepEqual(lido.clientes, [{ id: 'x', nome: 'Bia', n: 1 }]);
+  assert.deepEqual(lido.porTipoOS, [['Orçamento', 1], ['Retirada', 1]]);
+  assert.deepEqual(lido.equipamentos, [['Compressor', 1]]);
+  assert.equal(lido.clientesAtendidos, 0);
+  // Formato antigo (versão 109, sem quantidade): ao regravar, só soma o novo.
+  const { quantidade, ...v109 } = aberta;
+  assert.equal(m.deltaEstatisticas(v109, aberta)[2026].qtdOS, 1);
 });
 
 test('estatísticas: texto da janela do mês de serviços', () => {

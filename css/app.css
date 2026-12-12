@@ -437,6 +437,10 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 /* Listas (clientes, tipos de OS e de equipamento) em barras horizontais da altura de uma linha de texto.
    O nome vai em duas camadas: preta embaixo e branca recortada no tamanho da barra (estatisticas.js). */
 .painel-lista { padding-bottom: 14px; }
+/* Blocos do quadro "Quantidade de OS": subtítulo e uma linha separando um do outro. */
+.bloco-painel { display: flex; flex-direction: column; gap: 10px; }
+.bloco-painel + .bloco-painel { border-top: 1px solid var(--borda-cartao); padding-top: 14px; margin-top: 4px; }
+.subtitulo-painel { margin: 4px 0 -2px; font-size: 0.9375rem; font-weight: 700; }
 .barras-h { display: flex; flex-direction: column; gap: 6px; }
 .barra-h-linha { display: flex; align-items: center; gap: 10px; }
 .barra-h { flex: 1; min-width: 0; position: relative; height: 1.875rem; }

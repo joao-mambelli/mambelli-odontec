@@ -1,11 +1,12 @@
 /**
- * Refaz, a partir das OS, o resumo das Estatísticas (estatisticas/{ano}) no formato da versão 109:
- * números do topo e listas no ano da conclusão; gráfico de serviços (concluídas e abertas, com e sem cobrança) e de
+ * Refaz, a partir das OS, o resumo das Estatísticas (estatisticas/{ano}) no formato da versão 110:
+ * números do topo no ano da conclusão; quadro "Quantidade de OS" (qtdOS, qtdCliente, qtdTipoOS, qtdEquip) com toda OS,
+ * no ano da conclusão ou, se não concluída, da expedição; gráfico de serviços (concluídas e abertas, com e sem cobrança) e de
  * valores (pago, não pago) cada um no seu mês (ver datasDaOS em js/modelo.js).
  * Em cada OS, regrava o que mudou entre os campos que o app deriva: contabilizado (o que ela soma no resumo),
  * mesServ e mesValor (a janela do mês busca as OS por eles), ano e mes.
  * Roda uma vez DEPOIS de publicar cada versão que muda o formato (108; 109 separou a sem cobrança em concluídas
- * e abertas). Pode rodar de novo: o resultado é o mesmo.
+ * e abertas; 110 criou o quadro "Quantidade de OS"). Pode rodar de novo: o resultado é o mesmo.
  * Com --gravar, cada estatisticas/{ano} é trocado inteiro pelo calculado (os campos antigos somem).
  * A leitura e a gravação correm numa transação: se o app gravar no meio, o Firestore repete a conta.
  *
@@ -87,7 +88,7 @@ const relatorio = await db.runTransaction(async (tx) => {
     const c = calculado[ano] || null;
     const g = guardado[ano] || null;
     const mesmo = igual(c, g);
-    const resumo = c ? `${c.total || 0} serviços concluídos · faturado R$ ${((c.faturado || 0) / 100).toFixed(2)}`
+    const resumo = c ? `${c.qtdOS || 0} OS · ${c.total || 0} serviços concluídos · faturado R$ ${((c.faturado || 0) / 100).toFixed(2)}`
       + ` · concluídas ${JSON.stringify(c.concluidasMes || {})} · abertas ${JSON.stringify(c.abertasMes || {})}`
       + ` · concluídas sem cobrança ${JSON.stringify(c.concluidasSemCobMes || {})}`
       + ` · abertas sem cobrança ${JSON.stringify(c.abertasSemCobMes || {})} · pago ${JSON.stringify(c.pagoMes || {})}`

@@ -48,7 +48,7 @@ Celular (PWA no GitHub Pages)
 | `os/{número}` | A OS com os equipamentos e procedimentos dentro, as datas de conclusão e de pagamento (`ConcluidaEm`, `DataPagamento`) e os campos derivados para as consultas (`mesServ` e `mesValor`: o mês da OS em cada gráfico); `os/{número}/compartilhamentos` guarda as fotos dos envios |
 | `tipos`, `procedimentos` | Tipos de equipamento (gera certificado, validade e garantia padrão, texto modelo) e o catálogo de procedimentos |
 | `modelos`, `imagens/{hash}` | Modelos dos certificados e as versões das imagens (logo, assinatura, artes) |
-| `estatisticas/{ano}` | Resumo do ano, somado a cada OS gravada: `total`, `faturado` e listas (concluídas, no ano da conclusão); `concluidasMes`, `concluidasSemCobMes`, `abertasMes`, `abertasSemCobMes`, `pagoMes`, `naoPagoMes` (gráficos; formato da versão 109) |
+| `estatisticas/{ano}` | Resumo do ano, somado a cada OS gravada: `total`, `faturado`, `porCliente`… (concluídas, no ano da conclusão); `qtdOS`, `qtdCliente`, `qtdTipoOS`, `qtdEquip` (quadro "Quantidade de OS": toda OS, no ano da conclusão ou da expedição; versão 110); `concluidasMes`, `concluidasSemCobMes`, `abertasMes`, `abertasSemCobMes`, `pagoMes`, `naoPagoMes` (gráficos; formato da versão 109) |
 
 ## Estrutura
 
