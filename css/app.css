@@ -739,6 +739,11 @@ body { overflow-wrap: break-word; hyphens: auto; }
 .resumo, .numeros { grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr)); }
 /* Abas de Ajustes: com fonte grande, a faixa rola para o lado. */
 .secao-cab { flex-wrap: wrap; gap: 8px; }
+/* Título da seção (nome do tipo, "Equipamentos"…) quebra em linhas e os botões ficam à direita.
+   Só com a fonte do celular grande, quando o título ficaria espremido, os botões descem (ainda à direita). */
+.secao-cab > h2, .secao-cab > .rot { flex: 1 1 0; min-width: min(9rem, 100%); }
+.secao-cab > :not(h2):not(.rot) { flex-shrink: 0; }
+.secao-cab > h2 + *, .secao-cab > .rot + * { margin-left: auto; }
 .legenda, .legenda-cores { flex-wrap: wrap; }
 .linha-topo > :first-child { min-width: 0; }
 .bloco-imagem-vista { font-size: 11px; }
