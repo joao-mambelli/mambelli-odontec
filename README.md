@@ -7,13 +7,13 @@ Feito como atividade extensionista da disciplina **Projeto de Extensão I** do c
 ## O que o app faz
 
 - **Ordens de serviço**: número automático e sequencial; tipos (retirada, conserto local, manutenção corretiva e preventiva, cortesia, orçamento, garantia, instrução de uso); um ou mais equipamentos do cliente, cada um com seus procedimentos, e procedimentos gerais (deslocamento, visita, pedágio…); quantidade × valor, valor customizado por equipamento e total.
-- **Situação e pagamento**: OS aberta, concluída ou reaberta; pagamento a pagar ou pago. A mesma OS pode ir ao cliente como orçamento, depois "a pagar" e por fim paga, servindo de recibo.
+- **Situação e pagamento**: OS aberta, concluída ou reaberta; pagamento a pagar ou pago, com a data de cada um (hoje já preenchida, pode mudar). A mesma OS pode ir ao cliente como orçamento, depois "a pagar" e por fim paga, servindo de recibo.
 - **Documentos em PDF**, gerados no próprio celular: a via da OS e os certificados de manutenção (com ou sem assinatura). O botão Compartilhar envia o arquivo pelo compartilhar do Android.
 - **Histórico de compartilhamentos**: cada envio guarda uma "foto" dos dados impressos. Se algo muda depois, o app avisa e oferece uma nova versão; as versões antigas podem ser abertas de novo.
 - **Validade e garantia**: concluir uma OS preventiva ou corretiva renova a validade do equipamento; a lista mostra o que está na validade, vencendo ou vencido.
 - **Cadastros**: clientes (endereço pelo CEP, WhatsApp, formas de pagamento), equipamentos (tipo, marca, modelo, nº de série ou patrimônio, tensão, fabricação) e, em Ajustes, tipos de equipamento, catálogo de procedimentos e o perfil da empresa (logo e assinatura).
 - **Lixeiras**: excluir nunca apaga; clientes, equipamentos, OS, tipos e procedimentos podem ser restaurados.
-- **Estatísticas do ano**: OS concluídas, faturado, a receber (por mês, em laranja no gráfico), serviços por tipo e procedimentos mais feitos. Tocar num mês do gráfico abre a janela do mês (lista das OS ou os valores e o que falta receber).
+- **Estatísticas do ano**: OS concluídas e faturado (no ano da conclusão), gráfico de serviços (concluídas, abertas e sem cobrança) e de valores (pago e não pago), cada OS no mês da conclusão, do pagamento ou da expedição (ver `datasDaOS` em `js/modelo.js`), serviços por tipo e procedimentos mais feitos. Tocar num mês do gráfico abre a janela do mês (lista das OS ou os valores e o que falta receber).
 - **Funciona sem internet**: o Firestore guarda uma cópia no aparelho; o que for gravado offline sobe quando a conexão volta.
 - **Feito para um usuário idoso no celular**: teclado numérico próprio para valores e telefones, botões grandes, confirmação nas ações importantes e o "Carregando" sempre visível.
 
@@ -45,10 +45,10 @@ Celular (PWA no GitHub Pages)
 |---|---|
 | `config/perfil`, `config/contador` | Dados da empresa (nome, CNPJ, contato, logo, assinatura, dias de alerta) e o número da última OS |
 | `clientes`, `equipamentos` | Cadastros, com campos de busca e as validades calculadas |
-| `os/{número}` | A OS com os equipamentos e procedimentos dentro; `os/{número}/compartilhamentos` guarda as fotos dos envios |
+| `os/{número}` | A OS com os equipamentos e procedimentos dentro, as datas de conclusão e de pagamento (`ConcluidaEm`, `DataPagamento`) e os campos derivados para as consultas (`mesServ` e `mesValor`: o mês da OS em cada gráfico); `os/{número}/compartilhamentos` guarda as fotos dos envios |
 | `tipos`, `procedimentos` | Tipos de equipamento (gera certificado, validade e garantia padrão, texto modelo) e o catálogo de procedimentos |
 | `modelos`, `imagens/{hash}` | Modelos dos certificados e as versões das imagens (logo, assinatura, artes) |
-| `estatisticas/{ano}` | Resumo do ano, somado a cada OS concluída, paga, reaberta ou excluída (inclui `aReceberMes`, desde a versão 107) |
+| `estatisticas/{ano}` | Resumo do ano, somado a cada OS gravada: `total`, `faturado` e listas (concluídas, no ano da conclusão); `concluidasMes`, `abertasMes`, `semCobrancaMes`, `pagoMes`, `naoPagoMes` (gráficos; formato da versão 108) |
 
 ## Estrutura
 
@@ -68,7 +68,7 @@ Celular (PWA no GitHub Pages)
 | `js/vendor/` | Firebase (empacotado com esbuild), pdfmake e pdf.js |
 | `firestore.rules`, `firestore.indexes.json` | Regras de segurança e índices compostos |
 | `testes/` | Testes das regras puras, do modelo, dos PDFs, do teclado e do Firestore (no emulador) |
-| `ferramentas/` | Empacotar o Firebase, gerar os índices, semear o emulador, a carga inicial e `atualizar-estatisticas.mjs` (recalcula o a receber por mês a partir das OS; `--emulador` ou a pasta de segredos, e `--gravar`) |
+| `ferramentas/` | Empacotar o Firebase, gerar os índices, semear o emulador, a carga inicial e `atualizar-estatisticas.mjs` (refaz os resumos das estatísticas e os campos derivados das OS a partir das OS; `--emulador` ou a pasta de segredos, e `--gravar`) |
 | `backend/` | Versão antiga (Google Apps Script + Google Sheets), substituída pelo Firebase na versão 94; mantida só como histórico |
 
 ## Rodar no computador

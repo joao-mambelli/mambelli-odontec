@@ -1,12 +1,11 @@
 /**
- * Recalcula, a partir das OS, o "a receber por mês" (aReceberMes) do resumo estatisticas/{ano}, usado pelo
- * gráfico de valores (Versão 107). O app passa a somar esse campo a cada OS concluída, paga ou reaberta; este
- * script preenche o que veio antes. Roda uma vez, DEPOIS de publicar a versão que grava o campo.
- *
- * Também confere, sem mudar nada:
- *   - se cada OS tem os campos ano e mes certos (a janela do mês das Estatísticas busca as OS por eles);
- *   - se os outros números do resumo (total, valores, por mês, por cliente...) batem com as OS.
- * Com --gravar, só o aReceberMes de cada ano é regravado (e o ano/mes das OS que estiverem errados).
+ * Refaz, a partir das OS, o resumo das Estatísticas (estatisticas/{ano}) no formato da versão 108:
+ * números do topo e listas no ano da conclusão; gráfico de serviços (concluídas, abertas, sem cobrança) e de
+ * valores (pago, não pago) cada um no seu mês (ver datasDaOS em js/modelo.js).
+ * Em cada OS, regrava o que mudou entre os campos que o app deriva: contabilizado (o que ela soma no resumo),
+ * mesServ e mesValor (a janela do mês busca as OS por eles), ano e mes.
+ * Roda uma vez, DEPOIS de publicar a versão 108. Pode rodar de novo: o resultado é o mesmo.
+ * Com --gravar, cada estatisticas/{ano} é trocado inteiro pelo calculado (os campos antigos somem).
  * A leitura e a gravação correm numa transação: se o app gravar no meio, o Firestore repete a conta.
  *
  * Uso:
@@ -40,9 +39,14 @@ if (emulador) {
 const db = getFirestore();
 console.log((emulador ? 'EMULADOR' : 'BANCO REAL') + (gravar ? ' · gravando' : ' · só conferindo (sem --gravar)'));
 
-/** Mapa sem as chaves zeradas (o increment deixa zeros no banco). */
-const semZeros = (m) => Object.fromEntries(Object.entries(m || {}).filter(([, v]) => v));
-const igual = (a, b) => JSON.stringify(Object.entries(semZeros(a)).sort()) === JSON.stringify(Object.entries(semZeros(b)).sort());
+/** JSON com as chaves em ordem e sem os zeros que o increment deixa (para comparar). */
+const limpo = (v) => {
+  if (v && typeof v === 'object' && !Array.isArray(v)) {
+    return Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== 0).map((k) => [k, limpo(v[k])]));
+  }
+  return v;
+};
+const igual = (a, b) => JSON.stringify(limpo(a ?? null)) === JSON.stringify(limpo(b ?? null));
 
 const relatorio = await db.runTransaction(async (tx) => {
   const [osSnap, eqSnap, estSnap] = await Promise.all([
@@ -52,18 +56,20 @@ const relatorio = await db.runTransaction(async (tx) => {
   ]);
   const tiposEquip = new Map(eqSnap.docs.map((d) => [d.id, d.data().Tipo]));
 
-  // Resumo de cada ano, somado de novo a partir das OS.
   const calculado = {};
-  const corrigirOS = [];
+  const mudarOS = [];
   osSnap.docs.forEach((d) => {
     const os = { ...d.data(), ID: d.id };
     const der = derivadosOS(os);
-    if (os.ano !== der.ano || os.mes !== der.mes) corrigirOS.push({ ref: d.ref, id: d.id, de: [os.ano, os.mes], para: [der.ano, der.mes] });
-    const delta = deltaEstatisticas(null, contabilOS(os, tiposEquip));
-    Object.entries(delta).forEach(([ano, campos]) => {
+    const contab = contabilOS(os, tiposEquip);
+    const campos = {};
+    if (!igual(os.contabilizado, contab)) campos.contabilizado = contab;
+    ['mesServ', 'mesValor', 'ano', 'mes'].forEach((k) => { if (os[k] !== der[k]) campos[k] = der[k]; });
+    if (Object.keys(campos).length) mudarOS.push({ ref: d.ref, id: d.id, campos });
+    Object.entries(deltaEstatisticas(null, contab)).forEach(([ano, somas]) => {
       const a = calculado[ano] || (calculado[ano] = {});
-      Object.entries(campos).forEach(([k, v]) => {
-        if (k === 'nomes') return;
+      Object.entries(somas).forEach(([k, v]) => {
+        if (k === 'nomes') { a.nomes = { ...(a.nomes || {}), ...v }; return; }
         if (typeof v === 'object') {
           const m = a[k] || (a[k] = {});
           Object.entries(v).forEach(([c, n]) => { m[c] = (m[c] || 0) + n; });
@@ -77,32 +83,27 @@ const relatorio = await db.runTransaction(async (tx) => {
   const linhas = [];
   const escrever = [];
   for (const ano of anos) {
-    const c = calculado[ano] || {};
-    const g = guardado[ano] || {};
-    const campos = ['total', 'faturado', 'aReceber', 'porMes', 'valorMes', 'porCliente', 'porTipoOS', 'porProc', 'porEquip'];
-    const diferentes = campos.filter((k) => (typeof (c[k] ?? g[k]) === 'object' ? !igual(c[k], g[k]) : (c[k] || 0) !== (g[k] || 0)));
-    const novoMes = semZeros(c.aReceberMes);
-    const mesmoMes = igual(novoMes, g.aReceberMes);
-    linhas.push(`${ano}: ${c.total || 0} serviços · a receber R$ ${((c.aReceber || 0) / 100).toFixed(2)} · aReceberMes ${JSON.stringify(novoMes)}`
-      + (mesmoMes ? ' (já está certo)' : ' → gravar')
-      + (diferentes.length ? `\n   ATENÇÃO: no banco não batem com as OS: ${diferentes.join(', ')}` : ''));
-    if (!mesmoMes) {
-      if (!guardado[ano]) linhas.push(`   (sem documento estatisticas/${ano} no banco: não é criado aqui)`);
-      else escrever.push([db.collection('estatisticas').doc(ano), novoMes]);
-    }
+    const c = calculado[ano] || null;
+    const g = guardado[ano] || null;
+    const mesmo = igual(c, g);
+    const resumo = c ? `${c.total || 0} serviços concluídos · faturado R$ ${((c.faturado || 0) / 100).toFixed(2)}`
+      + ` · concluídas ${JSON.stringify(c.concluidasMes || {})} · abertas ${JSON.stringify(c.abertasMes || {})}`
+      + ` · sem cobrança ${JSON.stringify(c.semCobrancaMes || {})} · pago ${JSON.stringify(c.pagoMes || {})}`
+      + ` · não pago ${JSON.stringify(c.naoPagoMes || {})}` : 'nada a somar';
+    linhas.push(`${ano}: ${resumo}${mesmo ? ' (já está certo)' : g ? ' → regravar' : ' → criar'}`);
+    if (!mesmo) escrever.push([db.collection('estatisticas').doc(ano), c]);
   }
   if (gravar) {
-    // update troca o mapa inteiro (meses que não têm mais nada a receber somem).
-    escrever.forEach(([ref, mapa]) => tx.update(ref, { aReceberMes: mapa }));
-    corrigirOS.forEach((o) => tx.update(o.ref, { ano: o.para[0], mes: o.para[1] }));
+    escrever.forEach(([ref, dados]) => (dados ? tx.set(ref, dados) : tx.delete(ref)));
+    mudarOS.forEach((o) => tx.update(o.ref, o.campos));
   }
-  return { linhas, corrigirOS, nOS: osSnap.size, nEscrever: escrever.length };
+  return { linhas, mudarOS, nOS: osSnap.size, nEscrever: escrever.length };
 });
 
 console.log(`${relatorio.nOS} OS lidas.`);
 relatorio.linhas.forEach((l) => console.log(l));
-if (relatorio.corrigirOS.length) {
-  console.log(`OS com ano/mês errados (${relatorio.corrigirOS.length}):`);
-  relatorio.corrigirOS.forEach((o) => console.log(`   OS ${o.id}: ${JSON.stringify(o.de)} → ${JSON.stringify(o.para)}`));
-} else console.log('Todas as OS têm ano e mês certos.');
-console.log(gravar ? `Gravado: aReceberMes de ${relatorio.nEscrever} ano(s), ${relatorio.corrigirOS.length} OS.` : 'Nada gravado (use --gravar).');
+if (relatorio.mudarOS.length) {
+  console.log(`OS a atualizar (${relatorio.mudarOS.length}):`);
+  relatorio.mudarOS.forEach((o) => console.log(`   OS ${o.id}: ${Object.keys(o.campos).join(', ')}`));
+} else console.log('Todas as OS já estão certas.');
+console.log(gravar ? `Gravado: ${relatorio.nEscrever} ano(s), ${relatorio.mudarOS.length} OS.` : 'Nada gravado (use --gravar).');

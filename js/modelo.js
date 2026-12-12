@@ -5,7 +5,7 @@
  */
 import {
   normalizar, soDigitos, listaSeparada, formatarData, statusEquipamento, compararServicos, pagamentoOS, semValor,
-  tiposDaOS, numero, lerData,
+  tiposDaOS, numero, lerData, lerDataIso,
 } from './regras.js';
 
 export const FORMAS_PAGAMENTO = ['Pix', 'Dinheiro', 'Cheque', 'Boleto', 'Transferência', 'Cartão de débito', 'Cartão de crédito'];
@@ -482,10 +482,42 @@ export function validarOS(dados, numeroOS, ctx, itensAntigos = []) {
   return { campos, itens, procedimentos: procs, total: totalDaOS(campos.Desconto, itens, procs) };
 }
 
+/** 'aaaa-mm' do mês da data ('' sem data). */
+const chaveMes = (d) => (d ? d.getFullYear() + '-' + dois(d.getMonth() + 1) : '');
+
+/**
+ * Em que mês a OS entra em cada gráfico das Estatísticas:
+ *   serv  (serviços): a concluída no mês da conclusão; a aberta ou reaberta no mês da expedição;
+ *   valor (valores):  a paga no mês do pagamento; a não paga no mês da expedição; a sem cobrança fica de fora.
+ * Sem data de conclusão ou de pagamento registrada, vale a data de expedição.
+ * conc: data da conclusão (só a OS concluída); pg: situação do pagamento.
+ */
+export function datasDaOS(os) {
+  const exp = lerData(os.DataExpedicao);
+  const conc = os.Situacao === SITUACAO.concluida ? lerData(os.ConcluidaEm) || exp : null;
+  const pg = pagamentoOS(os);
+  const valor = pg === 'paga' ? lerData(os.DataPagamento) || exp : pg === 'pendente' ? exp : null;
+  return { exp, conc, serv: conc || exp, valor, pg };
+}
+
+/**
+ * Data escolhida na folha de concluir ou de pagar ('aaaa-mm-dd' do campo de data) → 'dd/mm/aaaa'.
+ * Vazia: hoje. Inválida: erro.
+ */
+export function lerDataEscolhida(valor, rotulo, hoje = new Date()) {
+  if (valor === undefined || valor === null || valor === '') return formatarData(hoje);
+  const d = lerDataIso(valor);
+  if (!d) throw new Error(rotulo + ' inválida.');
+  return formatarData(d);
+}
+
 /** Campos derivados da OS para as consultas: situação do pagamento, tipos, ano e mês, busca e equipamentos. */
 export function derivadosOS(os) {
   const d = lerData(os.DataExpedicao);
+  const datas = datasDaOS(os);
   return {
+    mesServ: chaveMes(datas.serv),
+    mesValor: chaveMes(datas.valor),
     pg: pagamentoOS(os),
     tipos: tiposDaOS(os),
     ano: d ? d.getFullYear() : 0,
@@ -507,26 +539,37 @@ export function servicoDoEquipamento(os, equipamentoId) {
 // ---------- Estatísticas ----------
 
 /**
- * O que a OS soma nas estatísticas do ano da expedição (null: não soma). Só as concluídas e não excluídas.
- * tiposEquip: tipo de cada equipamento da OS (Map id → tipo).
+ * O que a OS soma nas estatísticas (null: não soma). tiposEquip: tipo de cada equipamento da OS (Map id → tipo).
+ *   servico: só a concluída, no ano da conclusão: números do topo e listas (clientes, tipos, procedimentos...);
+ *   serie:   a coluna do gráfico de serviços (concluidasMes, abertasMes ou semCobrancaMes);
+ *   valor:   a coluna do gráfico de valores (pagoMes ou naoPagoMes, em centavos), menos a sem cobrança.
  */
 export function contabilOS(os, tiposEquip) {
-  if (os.ExcluidoEm || os.Situacao !== SITUACAO.concluida) return null;
-  const d = lerData(os.DataExpedicao);
-  if (!d) return null;
-  const conta = !semValor(tiposDaOS(os));
-  const total = conta ? centavos(os.Total) : 0;
+  if (os.ExcluidoEm) return null;
+  const { conc, serv, valor, pg } = datasDaOS(os);
+  if (!serv) return null;
+  const tipos = tiposDaOS(os);
+  const total = centavos(os.Total);
+  const am = (d) => ({ ano: d.getFullYear(), mes: d.getMonth() + 1 });
   return {
-    ano: d.getFullYear(),
-    mes: d.getMonth() + 1,
-    total,
-    aReceber: conta && pagamentoOS(os) === 'pendente' ? total : 0,
     clienteId: os.ClienteID,
     clienteNome: os.ClienteNome || '',
-    tipos: tiposDaOS(os),
-    procs: (os.procedimentos || []).map((p) => p.Nome),
-    equips: (os.itens || []).map((i) => tiposEquip.get(i.EquipamentoID) || 'Outro'),
+    servico: conc ? {
+      ano: conc.getFullYear(),
+      total: semValor(tipos) ? 0 : total,
+      tipos,
+      procs: (os.procedimentos || []).map((p) => p.Nome),
+      equips: (os.itens || []).map((i) => tiposEquip.get(i.EquipamentoID) || 'Outro'),
+    } : null,
+    serie: { ...am(serv), campo: pg === 'semcobranca' ? 'semCobrancaMes' : conc ? 'concluidasMes' : 'abertasMes' },
+    valor: valor ? { ...am(valor), campo: pg === 'paga' ? 'pagoMes' : 'naoPagoMes', total } : null,
   };
+}
+
+/** O que a OS somava até a versão 107 (só a concluída, tudo no ano da expedição) → formato de hoje. */
+function contabilAtual(c) {
+  if (!c || 'serie' in c) return c;
+  return { clienteId: c.clienteId, clienteNome: c.clienteNome, servico: { ano: c.ano, total: c.total, tipos: c.tipos, procs: c.procs, equips: c.equips }, serie: null, valor: null };
 }
 
 /**
@@ -544,18 +587,20 @@ export function deltaEstatisticas(antes, depois) {
   };
   const aplicar = (c, s) => {
     if (!c) return;
-    somar(c.ano, 'total', null, s);
-    somar(c.ano, 'faturado', null, s * c.total);
-    somar(c.ano, 'aReceber', null, s * c.aReceber);
-    somar(c.ano, 'aReceberMes', String(c.mes), s * c.aReceber);
-    somar(c.ano, 'porMes', String(c.mes), s);
-    somar(c.ano, 'valorMes', String(c.mes), s * c.total);
-    somar(c.ano, 'porCliente', c.clienteId, s);
-    c.tipos.forEach((t) => somar(c.ano, 'porTipoOS', t, s));
-    c.procs.forEach((p) => somar(c.ano, 'porProc', p, s));
-    c.equips.forEach((t) => somar(c.ano, 'porEquip', t, s));
+    const v = c.servico;
+    if (v) {
+      somar(v.ano, 'total', null, s);
+      somar(v.ano, 'faturado', null, s * v.total);
+      somar(v.ano, 'porCliente', c.clienteId, s);
+      v.tipos.forEach((t) => somar(v.ano, 'porTipoOS', t, s));
+      v.procs.forEach((p) => somar(v.ano, 'porProc', p, s));
+      v.equips.forEach((t) => somar(v.ano, 'porEquip', t, s));
+    }
+    if (c.serie) somar(c.serie.ano, c.serie.campo, String(c.serie.mes), s);
+    if (c.valor) somar(c.valor.ano, c.valor.campo, String(c.valor.mes), s * c.valor.total);
   };
-  aplicar(antes, -1);
+  depois = contabilAtual(depois);
+  aplicar(contabilAtual(antes), -1);
   aplicar(depois, 1);
   // Tira o que se anulou (ex.: reverter e somar de novo a mesma OS).
   Object.keys(anos).forEach((ano) => {
@@ -568,8 +613,8 @@ export function deltaEstatisticas(antes, depois) {
     });
     if (!Object.keys(a).length) delete anos[ano];
   });
-  if (depois) {
-    const a = anos[depois.ano] || (anos[depois.ano] = {});
+  if (depois && depois.servico) {
+    const a = anos[depois.servico.ano] || (anos[depois.servico.ano] = {});
     a.nomes = { [depois.clienteId]: depois.clienteNome };
   }
   return anos;
@@ -588,10 +633,11 @@ export function lerEstatisticas(doc) {
     total: d.total || 0,
     clientesAtendidos: Object.values(d.porCliente || {}).filter((n) => n > 0).length,
     faturado: (d.faturado || 0) / 100,
-    aReceber: (d.aReceber || 0) / 100,
-    porMes: mes(d.porMes),
-    valorMes: mes(d.valorMes, (c) => c / 100),
-    aReceberMes: mes(d.aReceberMes, (c) => c / 100),
+    concluidasMes: mes(d.concluidasMes),
+    abertasMes: mes(d.abertasMes),
+    semCobrancaMes: mes(d.semCobrancaMes),
+    pagoMes: mes(d.pagoMes, (c) => c / 100),
+    naoPagoMes: mes(d.naoPagoMes, (c) => c / 100),
     clientes: ranking(d.porCliente, 5).map(([id, n]) => ({ id, nome: nomes[id] || 'Cliente', n })),
     porTipoOS: ranking(d.porTipoOS, 10),
     procedimentos: ranking(d.porProc, 5),

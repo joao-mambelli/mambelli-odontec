@@ -12,7 +12,7 @@ import * as dados from './dados.js';
 import {
   agora, novoId, validarCliente, buscaCliente, proximoVencimento, SEM_VENCIMENTO, validarEquipamento,
   validarOS, derivadosOS, servicoDoEquipamento, validadeDoMapa, contabilOS, deltaEstatisticas, validarTipo,
-  validarProcedimento, validarPerfil, lerForma, SITUACAO, ofertaCadastro, montarCadastro,
+  validarProcedimento, validarPerfil, lerForma, SITUACAO, ofertaCadastro, montarCadastro, lerDataEscolhida,
 } from './modelo.js';
 import { ativo } from './regras.js';
 
@@ -335,7 +335,7 @@ async function abrirOS({ os: dadosOS }) {
   const v = validarOS(dadosOS, numero, ctx);
   const id = String(numero);
   const os = comDerivados({
-    ID: id, ...v.campos, Numero: id, numero, ClienteNome: ctx.cliente.Nome, Situacao: SITUACAO.aberta, ConcluidaEm: '',
+    ID: id, ...v.campos, Numero: id, numero, ClienteNome: ctx.cliente.Nome, Situacao: SITUACAO.aberta, ConcluidaEm: '', DataPagamento: '',
     Origem: 'App', CriadoEm: agora(), AtualizadoEm: '', ExcluidoEm: '', ExcluidoComCliente: '', excluidoQuando: '',
     Total: v.total, itens: v.itens, procedimentos: v.procedimentos, contabilizado: null, compartilhado: {},
   });
@@ -377,17 +377,22 @@ async function mudarOS(id, conferir, campos) {
   return { id };
 }
 
-const concluirOS = ({ id }) => mudarOS(id, (os) => {
-  if (os.ExcluidoEm) throw new Error('Esta OS está excluída.');
-  if (os.Situacao === SITUACAO.concluida) throw new Error('Esta OS já está concluída.');
-}, { Situacao: SITUACAO.concluida, ConcluidaEm: agora(), AtualizadoEm: agora() });
+/** data: dia da conclusão escolhido na folha ('aaaa-mm-dd'; vazio: hoje). Guarda 'dd/mm/aaaa hh:mm'. */
+function concluirOS({ id, data }) {
+  const dia = lerDataEscolhida(data, 'Data da conclusão');
+  return mudarOS(id, (os) => {
+    if (os.ExcluidoEm) throw new Error('Esta OS está excluída.');
+    if (os.Situacao === SITUACAO.concluida) throw new Error('Esta OS já está concluída.');
+  }, { Situacao: SITUACAO.concluida, ConcluidaEm: dia + agora().slice(10), AtualizadoEm: agora() });
+}
 
 const reabrirOS = ({ id }) => mudarOS(id, (os) => {
   if (os.Situacao !== SITUACAO.concluida) throw new Error('Só uma OS concluída pode ser reaberta.');
 }, { Situacao: SITUACAO.reaberta, AtualizadoEm: agora() });
 
-function marcarPagaOS({ id, paga, forma }) {
-  const campos = { Paga: paga ? 'TRUE' : 'FALSE', AtualizadoEm: agora() };
+/** data: dia do pagamento escolhido na folha ('aaaa-mm-dd'; vazio: hoje). Desmarcar apaga a data. */
+function marcarPagaOS({ id, paga, forma, data }) {
+  const campos = { Paga: paga ? 'TRUE' : 'FALSE', DataPagamento: paga ? lerDataEscolhida(data, 'Data do pagamento') : '', AtualizadoEm: agora() };
   if (forma !== undefined && forma !== null) campos.FormaPagamento = lerForma(forma);
   return mudarOS(id, () => {}, campos);
 }

@@ -1,13 +1,16 @@
 /**
- * Tela 5. Estatísticas do ano: serviços (OS concluídas e não excluídas), pela data de expedição.
- * Os números vêm do resumo do ano (estatisticas/{ano}), somado a cada OS concluída, paga, reaberta ou excluída.
- * No gráfico de valores, a parte laranja de cada coluna é o que falta receber no mês.
- * Tocar numa coluna abre a janela do mês: no de serviços, a lista das OS; no de valores, o resumo e as OS que
- * faltam receber (lidas na hora, dados.osDoMes). Tocar numa OS abre a OS; voltar reabre a janela.
+ * Tela 5. Estatísticas do ano. Os números vêm do resumo do ano (estatisticas/{ano}), somado a cada OS gravada.
+ * Números do topo e listas: OS concluídas, no ano da conclusão.
+ * Gráfico de serviços: azul = concluídas (mês da conclusão), laranja = abertas e reabertas (mês da expedição),
+ * cinza = sem cobrança. Gráfico de valores: verde = pago (mês do pagamento), vermelho = não pago (mês da
+ * expedição). Ver datasDaOS (modelo.js).
+ * Tocar numa coluna abre a janela do mês: no de serviços, as OS com a situação; no de valores, o resumo e as OS
+ * que faltam receber (lidas na hora, dados.osDoMes). Tocar numa OS abre a OS; voltar reabre a janela.
  */
 import * as dados from '../dados.js';
 import { esc, barraInferior, registrarPopup } from '../ui.js';
-import { milComVirgula, formatarReais, tiposDaOS, pagamentoOS, TIPOS_SEM_VALOR } from '../regras.js';
+import { milComVirgula, formatarReais, tiposDaOS, pagamentoOS } from '../regras.js';
+import { seloSituacao, seloPagamento } from './os-lista.js';
 import { lerEstatisticas } from '../modelo.js';
 
 const SIGLAS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -18,15 +21,26 @@ let reabrir = null; // { ano, mes, qual: 'servicos' | 'valor' }
 /** Volta ao ano atual (tocar de novo na aba Estatísticas). */
 export function zerarEstatisticas() { anoEscolhido = null; reabrir = null; }
 
-/** Gráfico de colunas. Cada coluna com valor é um botão que abre a janela do mês. */
-function barras(valores, rotulo, classe, descricao, qual, partes = null) {
-  const max = Math.max(...valores, 0);
+/**
+ * Gráfico de colunas empilhadas. partes: [{ valores, classe }] de baixo para cima; o rótulo é a soma.
+ * Cada coluna com valor é um botão que abre a janela do mês.
+ */
+function barras(partes, rotulo, descricao, qual) {
+  const somas = Array.from({ length: 12 }, (_, i) => partes.reduce((t, p) => t + (p.valores[i] || 0), 0));
+  const max = Math.max(...somas, 0);
   const alt = (v) => (max ? Math.round((v / max) * 100) : 0);
   return `<div class="grafico" role="group" aria-label="${esc(descricao)}">
-      ${valores.map((v, i) => {
-        const laranja = partes ? Math.min(v, partes[i]) : 0;
-        const conteudo = `<span class="rot-barra">${v ? rotulo(v) : ''}</span>${laranja
-          ? `<span class="barra-g barra-receber" style="height:${alt(laranja)}px"></span>` : ''}<span class="barra-g ${classe}${laranja ? ' sem-raio' : ''}" style="height:${alt(v) - alt(laranja)}px"></span>`;
+      ${somas.map((v, i) => {
+        // De cima para baixo no HTML; só o pedaço de cima tem os cantos arredondados.
+        const visiveis = partes.filter((p) => p.valores[i] > 0).reverse();
+        let acum = 0;
+        const pedacos = visiveis.map((p, k) => {
+          const antes = alt(v - acum);
+          acum += p.valores[i];
+          const h = antes - alt(v - acum);
+          return `<span class="barra-g ${p.classe}${k ? ' sem-raio' : ''}" style="height:${h}px"></span>`;
+        }).join('');
+        const conteudo = `<span class="rot-barra">${v ? rotulo(v) : ''}</span>${pedacos}`;
         return v
           ? `<button type="button" class="coluna coluna-toque" data-mes="${i + 1}" data-qual="${qual}" aria-label="${esc(MESES[i] + ': ' + rotulo(v) + '. Ver o mês')}">${conteudo}</button>`
           : `<div class="coluna" aria-hidden="true">${conteudo}</div>`;
@@ -34,6 +48,8 @@ function barras(valores, rotulo, classe, descricao, qual, partes = null) {
     </div>
     <div class="siglas" aria-hidden="true">${SIGLAS.map((s) => `<span>${s}</span>`).join('')}</div>`;
 }
+
+const legenda = (itens) => `<div class="legenda-grafico" aria-hidden="true">${itens.map(([t, c]) => `<span><i class="${c}"></i>${t}</span>`).join('')}</div>`;
 
 export function telaEstatisticas({ raiz }) {
   const anoAtual = new Date().getFullYear();
@@ -49,9 +65,8 @@ export function telaEstatisticas({ raiz }) {
           ${itens.length ? itens.map(([t, n]) => `<span>${esc(t)} <strong>${n}</strong></span>`).join('') : `<span class="mudo">${vazio}</span>`}
         </section>`;
     const maxCli = est.clientes.length ? est.clientes[0].n : 0;
-    const descMeses = 'Serviços concluídos por mês em ' + ano + '. Toque num mês para ver a lista.';
-    const descValor = 'Valor dos serviços por mês em ' + ano + ', em reais. Toque num mês para ver os valores.';
-    const temReceber = est.aReceberMes.some((v) => v > 0);
+    const descMeses = 'Serviços por mês em ' + ano + ': concluídos, abertos e sem cobrança. Toque num mês para ver a lista.';
+    const descValor = 'Valor dos serviços por mês em ' + ano + ', em reais: pago e não pago. Toque num mês para ver os valores.';
     raiz.innerHTML = `<div class="tela">
       <header class="cab-principal cab-centro">
         <h1>Estatísticas</h1>
@@ -66,13 +81,15 @@ export function telaEstatisticas({ raiz }) {
         </div>
         <section aria-label="Serviços por mês" class="cartao painel">
           <h2>Serviços por mês</h2>
-          ${barras(est.porMes, (v) => v, 'barra-1', descMeses, 'servicos')}
+          ${legenda([['Concluídas', 'barra-concluida'], ['Abertas', 'barra-aberta'], ['Sem cobrança', 'barra-semcob']])}
+          ${barras([{ valores: est.concluidasMes, classe: 'barra-concluida' }, { valores: est.abertasMes, classe: 'barra-aberta' },
+            { valores: est.semCobrancaMes, classe: 'barra-semcob' }], (v) => v, descMeses, 'servicos')}
         </section>
         <section aria-label="Valor dos serviços por mês" class="cartao painel">
           <div class="painel-cab"><h2>Valor dos serviços por mês</h2></div>
           <span class="dica dica-grafico">Em R$ mil. Total das OS do mês, excluindo cortesias, orçamentos e garantias.</span>
-          ${temReceber ? '<div class="legenda-grafico" aria-hidden="true"><span><i class="barra-2"></i>Recebido</span><span><i class="barra-receber"></i>A receber</span></div>' : ''}
-          ${barras(est.valorMes, milComVirgula, 'barra-2', descValor, 'valor', est.aReceberMes)}
+          ${legenda([['Pago', 'barra-pago'], ['Não pago', 'barra-naopago']])}
+          ${barras([{ valores: est.pagoMes, classe: 'barra-pago' }, { valores: est.naoPagoMes, classe: 'barra-naopago' }], milComVirgula, descValor, 'valor')}
         </section>
         <section aria-label="Clientes mais atendidos" class="cartao painel">
           <h2>Clientes mais atendidos</h2>
@@ -108,27 +125,20 @@ export function telaEstatisticas({ raiz }) {
 
 // ---------- Janela do mês ----------
 
-/** Selo da OS na lista: falta receber, ou o tipo que deixa a OS sem cobrança (cortesia, orçamento, garantia). */
-function selo(os) {
+/** Linha da OS na janela: no de serviços, a situação (a sem cobrança mostra o selo cinza); no de valores, o pagamento. */
+function linhaOS(os, valor) {
   const pg = pagamentoOS(os);
-  if (pg === 'pendente') return '<span class="selo-mes selo-receber">A RECEBER</span>';
-  if (pg === 'semcobranca') {
-    const t = tiposDaOS(os).find((x) => TIPOS_SEM_VALOR.includes(x));
-    return `<span class="selo-mes">${esc((t || 'Sem cobrança').toUpperCase())}</span>`;
-  }
-  return '';
-}
-
-function linhaOS(os, comTipo) {
-  const semCobranca = pagamentoOS(os) === 'semcobranca';
   const dia = String(os.DataExpedicao || '').slice(0, 5);
-  const sub = ['OS ' + os.numero, dia, comTipo ? tiposDaOS(os).join(', ') : ''].filter(Boolean).join(' · ');
+  const sub = ['OS ' + os.numero, dia, valor ? '' : tiposDaOS(os).join(', ')].filter(Boolean).join(' · ');
+  const selo = valor || pg === 'semcobranca' ? seloPagamento(os) : seloSituacao(os);
   return `<a href="#/os/${esc(os.ID)}" class="linha-mes" data-os>
-    <span class="linha-mes-textos"><span class="t">${esc(os.ClienteNome || dados.nomeCliente(os.ClienteID))}</span><span class="d">${esc(sub)}</span></span>
-    <span class="linha-mes-valor"><span class="v">${semCobranca ? '—' : esc(formatarReais(os.Total))}</span>${selo(os)}</span>
+    <span class="linha-mes-textos"><span class="t">${esc(os.ClienteNome || dados.nomeCliente(os.ClienteID))}</span><span class="d">${esc(sub)}</span><span class="selos">${selo}</span></span>
+    <span class="linha-mes-valor"><span class="v">${pg === 'semcobranca' ? '—' : esc(formatarReais(os.Total))}</span></span>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
   </a>`;
 }
+
+const conta = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
 
 /**
  * Janela no centro da tela com o mês tocado. Título, X e o resumo de valores ficam parados; só a lista rola.
@@ -137,15 +147,16 @@ function linhaOS(os, comTipo) {
 function abrirMes(raiz, { ano, mes, qual }, est) {
   const valor = qual === 'valor';
   const i = mes - 1;
-  const total = valor ? est.valorMes[i] : est.porMes[i];
-  const aReceber = est.aReceberMes[i];
+  const pago = est.pagoMes[i];
+  const aReceber = est.naoPagoMes[i];
   const titulo = MESES[i] + ' de ' + ano;
-  const sub = valor ? 'Valor dos serviços' : total + (total === 1 ? ' serviço concluído' : ' serviços concluídos');
+  // Valores: as contagens vêm da lista (lida logo abaixo).
+  const sub = valor ? '' : [conta(est.concluidasMes[i], 'concluído', 'concluídos'), conta(est.abertasMes[i], 'aberto', 'abertos'),
+    est.semCobrancaMes[i] ? est.semCobrancaMes[i] + ' sem cobrança' : ''].filter(Boolean).join(', ');
   const resumo = valor ? `<div class="mes-resumo">
-      <div class="mes-linha"><span><i class="barra-2"></i>Recebido</span><strong>${esc(formatarReais(total - aReceber))}</strong></div>
-      <div class="mes-linha"><span><i class="barra-receber"></i>A receber</span><strong>${esc(formatarReais(aReceber))}</strong></div>
-      <div class="mes-linha mes-total"><span>Total do mês</span><strong>${esc(formatarReais(total))}</strong></div>
-      <span class="dica">Sem cortesias, orçamentos e garantias.</span>
+      <div class="mes-linha"><span><i class="barra-pago"></i>Pago</span><strong>${esc(formatarReais(pago))}</strong></div>
+      <div class="mes-linha"><span><i class="barra-naopago"></i>Não pago</span><strong>${esc(formatarReais(aReceber))}</strong></div>
+      <div class="mes-linha mes-total"><span>Total do mês</span><strong>${esc(formatarReais(pago + aReceber))}</strong></div>
     </div>
     <h3 class="mes-subtitulo" data-sub-lista>${aReceber ? 'Falta receber' : 'Nada a receber neste mês.'}</h3>` : '';
 
@@ -157,11 +168,11 @@ function abrirMes(raiz, { ano, mes, qual }, est) {
   fundo.className = 'folha-fundo janela-fundo';
   fundo.innerHTML = `<div class="janela" role="dialog" aria-modal="true" aria-labelledby="tit-mes">
       <div class="janela-cab">
-        <div class="janela-titulos"><h2 id="tit-mes" class="folha-titulo">${esc(titulo)}</h2><span class="janela-sub">${esc(sub)}</span></div>
+        <div class="janela-titulos"><h2 id="tit-mes" class="folha-titulo">${esc(titulo)}</h2><span class="janela-sub" data-sub>${esc(sub)}</span></div>
         <button type="button" class="janela-x" data-fechar aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       ${resumo}
-      <div class="janela-lista" data-lista>${valor && !aReceber ? '' : '<p class="vazio vazio-peq">Carregando…</p>'}</div>
+      <div class="janela-lista" data-lista><p class="vazio vazio-peq">Carregando…</p></div>
     </div>`;
   let soltar = null;
   let indoParaOS = false;
@@ -187,14 +198,18 @@ function abrirMes(raiz, { ano, mes, qual }, est) {
   fundo.classList.add('aberta');
   fundo.querySelector('[data-fechar]').focus({ preventScroll: true });
 
-  if (valor && !aReceber) return;
   const area = fundo.querySelector('[data-lista]');
-  dados.osDoMes(ano, mes).then((lista) => {
+  dados.osDoMes(valor ? 'valor' : 'servicos', ano, mes).then((lista) => {
     if (!fundo.isConnected) return;
     const itens = valor ? lista.filter((o) => pagamentoOS(o) === 'pendente') : lista;
+    if (valor && lista.length) {
+      const nPagas = lista.filter((o) => pagamentoOS(o) === 'paga').length;
+      fundo.querySelector('[data-sub]').textContent = conta(nPagas, 'pago', 'pagos') + ', ' + conta(itens.length, 'não pago', 'não pagos');
+    }
     const h = fundo.querySelector('[data-sub-lista]');
     if (h && itens.length) h.textContent = 'Falta receber de ' + itens.length + ' OS';
-    area.innerHTML = itens.length ? itens.map((o) => linhaOS(o, !valor)).join('')
+    area.innerHTML = itens.length ? itens.map((o) => linhaOS(o, valor)).join('')
+      : valor && !aReceber ? ''
       : `<p class="vazio vazio-peq">${dados.online() ? 'Nenhuma OS encontrada.' : 'Sem internet: as OS deste mês não estão no aparelho.'}</p>`;
     // A OS abre pelo roteador (link #/os/…); ao voltar, a janela reabre.
     area.querySelectorAll('[data-os]').forEach((a) => a.addEventListener('click', () => {

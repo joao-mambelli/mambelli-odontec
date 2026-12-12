@@ -942,3 +942,42 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .carregando-mais { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 0; font-size: 0.8125rem; font-weight: 600; color: var(--mudo); }
 .gira-peq { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--cab); border-top-color: var(--primaria); box-sizing: border-box; animation: girar 0.9s linear infinite; flex-shrink: 0; }
 .fim-lista { height: 1px; }
+
+/* ---------- Cores de situação e pagamento (versão 108) ----------
+   Aberta e reaberta: laranja · Concluída: azul · Não pago: vermelho · Pago: verde · Sem cobrança: cinza. */
+.st-aberta { background: #FDF1E0; color: #7F3D05; }
+.st-concluida { background: #E6EEF8; color: #1F4E8A; }
+.pg-paga { color: #1E6B40; }
+.pg-pendente { color: #A3261B; }
+.selo-pg.pg-paga { border-color: #2E8B57; color: #1E6B40; }
+.selo-pg.pg-pendente { border-color: #C0392B; color: #A3261B; }
+.selo-pg.pg-semcobranca { border-color: #B5BCB8; color: #56605B; }
+
+/* Resumo do topo da lista de OS: contorno na cor do número. */
+.r-aberta { background: #FDF1E0; border: 1.5px solid #9A4A06; } .r-aberta .n { color: #9A4A06; } .r-aberta .r { color: #7F3D05; }
+.r-naopaga { background: #FDECEA; border: 1.5px solid #A3261B; } .r-naopaga .n { color: #A3261B; } .r-naopaga .r { color: #8A1F16; }
+.r-concluida { background: #E6EEF8; border: 1.5px solid #3B78C4; } .r-concluida .n { color: #3B78C4; } .r-concluida .r { color: #1F4E8A; }
+
+/* Filtros de situação e pagamento: pontinho com a cor. */
+.chip.chip-cor { display: inline-flex; align-items: center; gap: 7px; }
+.ponto-cor { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.c-aberta { background: #E08A1E; } .c-concluida { background: #3B78C4; } .c-paga { background: #2E8B57; }
+.c-naopaga { background: #C0392B; } .c-semcobranca { background: #B5BCB8; }
+
+/* Quadros de situação e de pagamento na tela da OS. */
+.quadro-status { border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; border: 1.5px solid; }
+.quadro-status .pago-textos .d { color: var(--mudo); font-size: 0.8125rem; }
+.q-aberta { background: #FDF1E0; border-color: #E08A1E; } .q-aberta .pago-icone { background: #E08A1E; } .q-aberta .pago-textos .t { color: #7F3D05; }
+.q-concluida { background: #E6EEF8; border-color: #3B78C4; } .q-concluida .pago-icone { background: #3B78C4; } .q-concluida .pago-textos .t { color: #1F4E8A; }
+.q-naopaga { background: #FDECEA; border-color: #C0392B; } .q-naopaga .pago-icone { background: #C0392B; } .q-naopaga .pago-textos .t { color: #A3261B; }
+.q-paga { background: #E3F3E8; border-color: #2E8B57; } .q-paga .pago-icone { background: #2E8B57; } .q-paga .pago-textos .t { color: #1E6B40; }
+.quadro-status .btn-desmarcar { border-color: var(--borda); }
+
+/* Gráficos das Estatísticas. */
+.barra-concluida { background: #3B78C4; }
+.barra-aberta { background: #E08A1E; }
+.barra-semcob { background: #B5BCB8; }
+.barra-pago { background: #2E8B57; }
+.barra-naopago { background: #C0392B; }
+.legenda-grafico { flex-wrap: wrap; row-gap: 4px; }
+.linha-mes .selos { margin-top: 3px; justify-content: flex-start; }

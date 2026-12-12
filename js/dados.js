@@ -422,13 +422,16 @@ export function listaOS(f) {
 }
 
 /**
- * Serviços de um mês das estatísticas (janela do gráfico): OS concluídas e não excluídas com a expedição no mês,
- * da mais antiga para a mais nova. Usa os campos ano e mes da OS (o índice já existe, o da lista de OS).
+ * OS de um mês das estatísticas (janela do gráfico), da mais antiga para a mais nova. qual: 'servicos' (campo
+ * mesServ: conclusão ou expedição) ou 'valor' (campo mesValor: pagamento ou expedição). Ver datasDaOS (modelo.js).
  * Sem internet, vem o que estiver na cópia do aparelho.
  */
-export async function osDoMes(ano, mes) {
-  const snap = await lerConsulta(consultaOS([['Situacao', '==', 'Concluída'], ['ano', '==', ano], ['mes', '==', mes]]));
-  const lista = snap.docs.map((d) => guardarSnap('os', d)).filter((o) => o && ativo(o) && foiConcluida(o));
+export async function osDoMes(qual, ano, mes) {
+  // Uma igualdade só: usa o índice automático do Firestore (as excluídas saem aqui no aparelho).
+  const campo = qual === 'valor' ? 'mesValor' : 'mesServ';
+  const chave = ano + '-' + String(mes).padStart(2, '0');
+  const snap = await lerConsulta(query(collection(db, 'os'), where(campo, '==', chave)));
+  const lista = snap.docs.map((d) => guardarSnap('os', d)).filter((o) => o && ativo(o));
   return lista.sort((a, b) => (dataIso(a.DataExpedicao).localeCompare(dataIso(b.DataExpedicao))) || a.numero - b.numero);
 }
 const dataIso = (d) => String(d || '').split('/').reverse().join('-');

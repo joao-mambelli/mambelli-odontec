@@ -118,41 +118,76 @@ test('equipamento: validade pelo serviço concluído mais recente que tem valida
   assert.deepEqual(m.contarVencimentos({ a: '30/06/2027', b: '31/01/2027', c: '31/12/2030' }, 30, hoje), { vencidas: 1, vencendo: 1 });
 });
 
-test('estatísticas: somar, reverter e ler', () => {
+test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   const os = {
-    ExcluidoEm: '', Situacao: 'Concluída', DataExpedicao: '10/12/2026', Tipos: 'Manutenção preventiva', Total: 430.5, Paga: 'FALSE',
-    ClienteID: 'c1', ClienteNome: 'Ana', itens: [{ EquipamentoID: 'e1' }], procedimentos: [{ Nome: 'Laudo' }, { Nome: 'Deslocamento' }],
+    ExcluidoEm: '', Situacao: 'Concluída', DataExpedicao: '10/12/2026', ConcluidaEm: '05/01/2027 09:30', Tipos: 'Manutenção preventiva',
+    Total: 430.5, Paga: 'FALSE', DataPagamento: '', ClienteID: 'c1', ClienteNome: 'Ana', itens: [{ EquipamentoID: 'e1' }],
+    procedimentos: [{ Nome: 'Laudo' }, { Nome: 'Deslocamento' }],
   };
   const tiposEquip = new Map([['e1', 'Autoclave']]);
   const c = m.contabilOS(os, tiposEquip);
-  assert.equal(c.total, 43050);
-  assert.equal(c.aReceber, 43050);
-  assert.equal(m.contabilOS({ ...os, Situacao: 'Reaberta' }, tiposEquip), null);
+  // Concluída: topo e listas no ano da conclusão; serviços no mês da conclusão; não paga no mês da expedição.
+  assert.deepEqual(c.serie, { ano: 2027, mes: 1, campo: 'concluidasMes' });
+  assert.deepEqual(c.valor, { ano: 2026, mes: 12, campo: 'naoPagoMes', total: 43050 });
+  assert.equal(c.servico.ano, 2027);
+  assert.equal(c.servico.total, 43050);
+  const soma = m.deltaEstatisticas(null, c);
+  assert.equal(soma[2027].total, 1);
+  assert.equal(soma[2027].faturado, 43050);
+  assert.deepEqual(soma[2027].concluidasMes, { 1: 1 });
+  assert.deepEqual(soma[2027].porEquip, { Autoclave: 1 });
+  assert.deepEqual(soma[2027].nomes, { c1: 'Ana' });
+  assert.deepEqual(soma[2026], { naoPagoMes: { 12: 43050 } });
+  // Pagar em 20/01/2027: sai do "não pago" de dezembro e entra no "pago" de janeiro.
+  const pago = m.contabilOS({ ...os, Paga: 'TRUE', DataPagamento: '20/01/2027' }, tiposEquip);
+  const d = m.deltaEstatisticas(c, pago);
+  assert.deepEqual(d[2026], { naoPagoMes: { 12: -43050 } });
+  assert.deepEqual(d[2027], { pagoMes: { 1: 43050 }, nomes: { c1: 'Ana' } });
+  // Paga sem data registrada (antes da versão 108): mês da expedição.
+  assert.deepEqual(m.contabilOS({ ...os, Paga: 'TRUE' }, tiposEquip).valor.mes, 12);
+  // Concluída sem data de conclusão: mês da expedição.
+  assert.deepEqual(m.contabilOS({ ...os, ConcluidaEm: '' }, tiposEquip).serie, { ano: 2026, mes: 12, campo: 'concluidasMes' });
+  // Reabrir: sai do topo e das listas, passa a "aberta" no mês da expedição.
+  const reab = m.contabilOS({ ...os, Situacao: 'Reaberta' }, tiposEquip);
+  assert.equal(reab.servico, null);
+  assert.deepEqual(reab.serie, { ano: 2026, mes: 12, campo: 'abertasMes' });
+  const r = m.deltaEstatisticas(c, reab);
+  assert.equal(r[2027].total, -1);
+  assert.equal(r[2027].porProc.Laudo, -1);
+  assert.deepEqual(r[2027].concluidasMes, { 1: -1 });
+  assert.deepEqual(r[2026], { abertasMes: { 12: 1 } });
+  // Sem cobrança: cinza no gráfico de serviços (em qualquer situação) e fora do de valores.
+  const cort = m.contabilOS({ ...os, Tipos: 'Cortesia', Situacao: 'Aberta' }, tiposEquip);
+  assert.deepEqual(cort.serie.campo, 'semCobrancaMes');
+  assert.equal(cort.valor, null);
+  assert.equal(m.contabilOS({ ...os, Tipos: 'Cortesia' }, tiposEquip).servico.total, 0);
   assert.equal(m.contabilOS({ ...os, ExcluidoEm: 'x' }, tiposEquip), null);
-  assert.equal(m.contabilOS({ ...os, Tipos: 'Cortesia' }, tiposEquip).total, 0);
-  const soma = m.deltaEstatisticas(null, c)[2026];
-  assert.equal(soma.total, 1);
-  assert.equal(soma.faturado, 43050);
-  assert.deepEqual(soma.porMes, { 12: 1 });
-  assert.deepEqual(soma.aReceberMes, { 12: 43050 });
-  assert.deepEqual(soma.porEquip, { Autoclave: 1 });
-  // Pagar: só o "a receber" muda.
-  const pago = m.contabilOS({ ...os, Paga: 'TRUE' }, tiposEquip);
-  const d = m.deltaEstatisticas(c, pago)[2026];
-  assert.deepEqual(Object.keys(d).sort(), ['aReceber', 'aReceberMes', 'nomes']);
-  assert.equal(d.aReceber, -43050);
-  assert.deepEqual(d.aReceberMes, { 12: -43050 });
-  // Reabrir: tudo volta.
-  const r = m.deltaEstatisticas(c, null)[2026];
-  assert.equal(r.total, -1);
-  assert.equal(r.porProc.Laudo, -1);
-  const lido = m.lerEstatisticas({ ...soma, nomes: { c1: 'Ana' } });
+  // O que a OS somava até a versão 107 (formato antigo) sai do topo e das listas.
+  const antigo = { ano: 2026, mes: 12, total: 43050, aReceber: 43050, clienteId: 'c1', clienteNome: 'Ana', tipos: ['Manutenção preventiva'], procs: ['Laudo'], equips: ['Autoclave'] };
+  const t = m.deltaEstatisticas(antigo, c);
+  assert.equal(t[2026].total, -1);
+  assert.equal(t[2026].faturado, -43050);
+  assert.equal(t[2027].total, 1);
+  // Campos derivados para a janela do mês.
+  const der = m.derivadosOS(os);
+  assert.equal(der.mesServ, '2027-01');
+  assert.equal(der.mesValor, '2026-12');
+  assert.equal(m.derivadosOS({ ...os, Tipos: 'Cortesia' }).mesValor, '');
+  // Leitura.
+  const lido = m.lerEstatisticas({ ...soma[2027], pagoMes: { 1: 43050 }, nomes: { c1: 'Ana' } });
   assert.equal(lido.faturado, 430.5);
-  assert.equal(lido.porMes[11], 1);
-  assert.equal(lido.aReceberMes[11], 430.5);
-  assert.equal(lido.aReceberMes[0], 0);
+  assert.equal(lido.concluidasMes[0], 1);
+  assert.equal(lido.pagoMes[0], 430.5);
+  assert.equal(lido.naoPagoMes[0], 0);
+  assert.equal(lido.abertasMes[11], 0);
   assert.equal(lido.clientesAtendidos, 1);
   assert.deepEqual(lido.clientes, [{ id: 'c1', nome: 'Ana', n: 1 }]);
+});
+
+test('data escolhida na folha de concluir ou pagar', () => {
+  assert.equal(m.lerDataEscolhida('2026-12-08', 'Data'), '08/12/2026');
+  assert.equal(m.lerDataEscolhida('', 'Data', new Date(2026, 11, 12, 15)), '12/12/2026');
+  assert.throws(() => m.lerDataEscolhida('2026-02-30', 'Data do pagamento'), /Data do pagamento inválida/);
 });
 
 test('cadastros: cliente, equipamento, tipo, procedimento e perfil', () => {

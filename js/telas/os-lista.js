@@ -20,7 +20,7 @@ const GRUPOS = ['situacao', 'pagamento', 'tipo', 'ano', 'mes'];
 const alterna = (arr, v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 export function seloSituacao(os, grande = false) {
-  const classe = os.Situacao === 'Concluída' ? 'st-ok' : os.Situacao === 'Reaberta' ? 'st-reaberta' : 'st-vencendo';
+  const classe = os.Situacao === 'Concluída' ? 'st-concluida' : 'st-aberta';
   return `<span class="selo ${classe}${grande ? ' selo-medio' : ''}">${esc(os.Situacao)}</span>`;
 }
 
@@ -90,9 +90,9 @@ export function telaOrdens({ raiz }) {
   // O resumo conta, no servidor, só as OS que passam pela busca e pelos filtros ("–" sem internet).
   function resumoHtml(r) {
     const n = (k) => (r ? r[k] : '–');
-    return `<div class="resumo-item r-vencendo"><span class="n">${n('abertas')}</span><span class="r">Abertas ou reabertas</span></div>
-        <div class="resumo-item r-vencida"><span class="n">${n('pendentes')}</span><span class="r">Não pagas</span></div>
-        <div class="resumo-item r-ok"><span class="n">${n('concluidas')}</span><span class="r">Concluídas</span></div>`;
+    return `<div class="resumo-item r-aberta"><span class="n">${n('abertas')}</span><span class="r">Abertas ou reabertas</span></div>
+        <div class="resumo-item r-naopaga"><span class="n">${n('pendentes')}</span><span class="r">Não pagas</span></div>
+        <div class="resumo-item r-concluida"><span class="n">${n('concluidas')}</span><span class="r">Concluídas</span></div>`;
   }
 
   function itensHtml() {
@@ -201,8 +201,16 @@ export function telaOrdens({ raiz }) {
 
   // Filtros numa janela flutuante, logo abaixo da busca (fica fora da tela: escolher um filtro
   // redesenha a lista sem reabrir a janela nem repetir a animação).
+  // Situação e pagamento: um pontinho com a cor do selo antes do nome.
+  const COR_FILTRO = { Aberta: 'aberta', Reaberta: 'aberta', 'Concluída': 'concluida', Pago: 'paga', 'Não pago': 'naopaga', 'Sem cobrança': 'semcobranca' };
+  const chipFiltro = (chave, v) => {
+    const sel = estado[chave].includes(v);
+    const cor = (chave === 'situacao' || chave === 'pagamento') && COR_FILTRO[v];
+    if (!cor) return chip(v, sel, `data-f="${chave}" data-v="${esc(v)}"`);
+    return `<button type="button" class="chip chip-cor${sel ? ' sel' : ''}" aria-pressed="${sel}" data-f="${chave}" data-v="${esc(v)}"><i class="ponto-cor c-${cor}" aria-hidden="true"></i>${esc(v)}</button>`;
+  };
   const grupo = (titulo, chave, valores) => `<div class="grupo-filtro"><span class="rot-filtro">${titulo}</span>
-    <div class="chips">${valores.map((v) => chip(v, estado[chave].includes(v), `data-f="${chave}" data-v="${esc(v)}"`)).join('')}</div></div>`;
+    <div class="chips">${valores.map((v) => chipFiltro(chave, v)).join('')}</div></div>`;
   const filtros = painelFlutuante({
     raiz,
     conteudo: () => {

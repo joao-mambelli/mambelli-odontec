@@ -180,31 +180,6 @@ test('busca sem acento e sem maiúsculas', () => {
   assert.equal(r.normalizar('  Clínica ÉXEMPLO '), 'clinica exemplo');
 });
 
-test('estatísticas: só OS concluídas e não excluídas do ano; cortesia fora dos valores', () => {
-  const p = (Nome) => ({ Nome, Quantidade: 1, ValorUnitario: 0 });
-  const os = (c) => ({ os: osDe(c), itens: [{ item: item(), procs: [p('Serviço')], tipoEquip: 'Autoclave' }], gerais: [] });
-  const lista = [
-    os({ ID: '1', ClienteID: 'C1', DataExpedicao: '10/01/2026', Total: 300 }),
-    os({ ID: '2', ClienteID: 'C1', DataExpedicao: '15/03/2026', Total: 100, Tipos: 'Cortesia' }),
-    os({ ID: '3', ClienteID: 'C2', DataExpedicao: '20/03/2026', Total: 150.5, Paga: 'TRUE' }),
-    os({ ID: '4', ClienteID: 'C2', DataExpedicao: '20/03/2026', Total: 999, ExcluidoEm: '01/04/2026 10:00' }),
-    os({ ID: '5', ClienteID: 'C3', DataExpedicao: '20/03/2025', Total: 999 }),
-    os({ ID: '6', ClienteID: 'C3', DataExpedicao: '20/03/2026', Total: 999, Situacao: 'Aberta', ConcluidaEm: '' }),
-    os({ ID: '7', ClienteID: 'C3', DataExpedicao: '20/03/2026', Total: 999, Situacao: 'Reaberta' }),
-  ];
-  const est = r.estatisticasServicos(lista, (id) => 'Cliente ' + id, 2026);
-  assert.equal(est.total, 3);
-  assert.equal(est.clientesAtendidos, 2);
-  assert.equal(est.faturado, 450.5);
-  assert.equal(est.aReceber, 300);
-  assert.deepEqual(est.porMes.slice(0, 3), [1, 0, 2]);
-  // A receber por mês: a de janeiro está pendente; em março, a cortesia não conta e a outra está paga.
-  assert.deepEqual(est.aReceberMes.slice(0, 3), [300, 0, 0]);
-  assert.deepEqual(est.clientes.map((c) => [c.id, c.n]), [['C1', 2], ['C2', 1]]);
-  assert.deepEqual(est.equipamentos, [['Autoclave', 3]]);
-  assert.deepEqual(est.porTipoOS, [['Manutenção preventiva', 2], ['Cortesia', 1]]);
-});
-
 test('garantia: 4 opções prontas, "Sem garantia" é 0 e vazio não conta', () => {
   assert.deepEqual(r.OPCOES_GARANTIA, [0, 1, 3, 6]);
   assert.equal(r.lerGarantia('0'), 0);

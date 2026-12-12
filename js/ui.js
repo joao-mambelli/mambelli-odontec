@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 107;
+export const VERSAO_APP = 108;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -39,6 +39,9 @@ export const icone = {
   externo: () => svg('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', { tam: 14, traco: 2.2 }),
   cartao: () => svg('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/>', { tam: 18, cor: '#56605B' }),
   marcado: () => svg('<path d="M5 12l5 5 9-10"/>', { tam: 14, traco: 3, cor: '#FFFFFF' }),
+  // Ícones brancos dos quadros de situação e pagamento da OS.
+  emAndamento: () => svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>', { tam: 18, traco: 2.6, cor: '#FFFFFF' }),
+  exclamacao: () => svg('<path d="M12 6v8M12 18.5v.01"/>', { tam: 18, traco: 3, cor: '#FFFFFF' }),
   engrenagem: () => svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', { tam: 20, cor: '#16201C' }),
   compartilhar: () => svg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>', { tam: 16 }),
   documento: () => svg('<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>', { tam: 20, cor: '#0F5F5F' }),
@@ -46,7 +49,8 @@ export const icone = {
   aba: {
     equipamentos: () => svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
     os: () => svg('<path d="M9 3h6v3H9z"/><path d="M9 4.5H6V21h12V4.5h-3"/><path d="M9 11h6M9 15h4"/>'),
-    clientes: () => svg('<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>'),
+    // Três pessoas: uma na frente, duas atrás.
+    clientes: () => svg('<circle cx="12" cy="8" r="3"/><path d="M6.5 20v-.5a5.5 5.5 0 0 1 11 0v.5"/><circle cx="5" cy="9.5" r="2.2"/><path d="M1.5 18.5v-.3A3.6 3.6 0 0 1 6 14.7"/><circle cx="19" cy="9.5" r="2.2"/><path d="M22.5 18.5v-.3A3.6 3.6 0 0 0 18 14.7"/>'),
     estatisticas: () => svg('<path d="M5 20V11M12 20V5M19 20v-6"/>'),
     ajustes: () => icone.engrenagem().replace('width="20" height="20"', 'width="22" height="22"').replace('stroke="#16201C"', 'stroke="currentColor"'),
   },

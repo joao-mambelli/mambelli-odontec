@@ -95,35 +95,60 @@ test('abrir, concluir, pagar, reabrir e excluir a OS: validades e estatísticas 
   assert.deepEqual(os.equipamentoIds, [ids.equip]);
   let e = (await getDoc(doc(db, 'equipamentos', ids.equip))).data();
   assert.equal(e.validaAte, '', 'OS aberta não renova a validade');
+  let est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  assert.deepEqual(est.abertasMes, { 12: 1 }, 'aberta: gráfico de serviços no mês da expedição');
+  assert.deepEqual(est.naoPagoMes, { 12: 40000 });
+  assert.equal(est.total || 0, 0, 'aberta não entra nos números do topo');
+  assert.deepEqual((await dados.osDoMes('servicos', 2026, 12)).map((o) => o.ID), ['1950']);
 
-  await executar('concluirOS', { id: '1950' });
+  await assert.rejects(executar('concluirOS', { id: '1950', data: '2026-02-30' }), /Data da conclusão inválida/);
+  await executar('concluirOS', { id: '1950', data: '2026-12-20' });
+  os = (await getDoc(doc(db, 'os/1950'))).data();
+  assert.match(os.ConcluidaEm, /^20\/12\/2026 \d\d:\d\d$/);
+  assert.equal(os.mesServ, '2026-12');
   e = (await getDoc(doc(db, 'equipamentos', ids.equip))).data();
   assert.equal(e.validaAte, '31/12/2027');
   let cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();
   assert.equal(cli.nOS, 1);
   assert.deepEqual(cli.validades, { [ids.equip]: '31/12/2027' });
   assert.equal(cli.proximoVencimento, '2027-12-31');
-  let est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
+  est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
   assert.equal(est.total, 1);
   assert.equal(est.faturado, 40000);
-  assert.equal(est.aReceber, 40000);
-  assert.deepEqual(est.aReceberMes, { 12: 40000 }, 'a receber também no mês da expedição');
-  // Janela do mês nas estatísticas: a OS concluída aparece em dezembro, e só lá.
-  assert.deepEqual((await dados.osDoMes(2026, 12)).map((o) => o.ID), ['1950']);
-  assert.deepEqual(await dados.osDoMes(2026, 11), []);
+  assert.deepEqual(est.concluidasMes, { 12: 1 });
+  assert.equal(est.abertasMes[12], 0);
+  assert.deepEqual(est.naoPagoMes, { 12: 40000 }, 'não paga: mês da expedição');
+  // Janela do mês nas estatísticas: a OS aparece em dezembro, e só lá.
+  assert.deepEqual((await dados.osDoMes('servicos', 2026, 12)).map((o) => o.ID), ['1950']);
+  assert.deepEqual(await dados.osDoMes('servicos', 2026, 11), []);
+  assert.deepEqual((await dados.osDoMes('valor', 2026, 12)).map((o) => o.ID), ['1950']);
   assert.equal(est.porProc.Laudo, 1);
 
-  await executar('marcarPagaOS', { id: '1950', paga: true, forma: 'Pix' });
+  // Paga em janeiro de 2027: o valor passa para o "pago" de janeiro de 2027.
+  await executar('marcarPagaOS', { id: '1950', paga: true, forma: 'Pix', data: '2027-01-05' });
   est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
-  assert.equal(est.aReceber, 0);
-  assert.equal(est.aReceberMes[12], 0);
+  assert.equal(est.naoPagoMes[12], 0);
   assert.equal(est.faturado, 40000);
-  assert.equal((await getDoc(doc(db, 'os/1950'))).data().pg, 'paga');
+  assert.deepEqual((await getDoc(doc(db, 'estatisticas/2027'))).data().pagoMes, { 1: 40000 });
+  os = (await getDoc(doc(db, 'os/1950'))).data();
+  assert.equal(os.pg, 'paga');
+  assert.equal(os.DataPagamento, '05/01/2027');
+  assert.deepEqual((await dados.osDoMes('valor', 2027, 1)).map((o) => o.ID), ['1950']);
+  assert.deepEqual(await dados.osDoMes('valor', 2026, 12), []);
+  // Desmarcar apaga a data e volta para o "não pago" de dezembro.
+  await executar('marcarPagaOS', { id: '1950', paga: false });
+  os = (await getDoc(doc(db, 'os/1950'))).data();
+  assert.equal(os.DataPagamento, '');
+  assert.equal((await getDoc(doc(db, 'estatisticas/2027'))).data().pagoMes[1], 0);
+  assert.equal((await getDoc(doc(db, 'estatisticas/2026'))).data().naoPagoMes[12], 40000);
+  await executar('marcarPagaOS', { id: '1950', paga: true, forma: 'Pix', data: '2027-01-05' });
 
   await executar('reabrirOS', { id: '1950' });
   est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
   assert.equal(est.total, 0);
   assert.equal(est.faturado, 0);
+  assert.equal(est.concluidasMes[12], 0);
+  assert.equal(est.abertasMes[12], 1, 'reaberta: de volta às abertas');
   e = (await getDoc(doc(db, 'equipamentos', ids.equip))).data();
   assert.equal(e.validaAte, '');
   cli = (await getDoc(doc(db, 'clientes', ids.cliente))).data();

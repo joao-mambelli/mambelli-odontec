@@ -6,14 +6,32 @@ import { esc, icone, chip, cabecalho, aviso, pegarAviso, abrirFolha, avisarNaPro
 import {
   nomeEquipamento, textoIdentificacao, valorItem, lerData, formatarData, validaAteMesAno, valorProcedimento, textoQuantidade, formatarReais,
   totaisOS, pagamentoOS, tiposDaOS, temCustomizado, numero, semValor, listaSeparada,
-  lerGarantia, fimGarantia, textoMeses,
+  lerGarantia, fimGarantia, textoMeses, dataIso, hojeMeioDia,
 } from '../regras.js';
 import { redesenharMantendo } from './comum.js';
 import { secaoArquivos, ligarArquivos } from './arquivos.js';
-import { selosOS } from './os-lista.js';
+import { selosOS, seloPagamento } from './os-lista.js';
 
 const reais = (n) => formatarReais(n || 0);
 const marcado = (v) => String(v).toUpperCase() === 'TRUE';
+
+/**
+ * Quadro de situação ou de pagamento da OS: ícone, título, linha de baixo e o botão da ação.
+ * classe: q-aberta (laranja), q-concluida (azul), q-naopaga (vermelho) ou q-paga (verde).
+ */
+function quadroStatus({ rotulo, classe, icone: ic, titulo, sub, botao }) {
+  return `<section aria-label="${esc(rotulo)}" class="quadro-status ${classe}">
+      <div class="pago-linha">
+        <span class="pago-icone" aria-hidden="true">${ic}</span>
+        <div class="pago-textos"><span class="t">${esc(titulo)}</span>${sub ? `<span class="d">${esc(sub)}</span>` : ''}</div>
+      </div>
+      ${botao}
+    </section>`;
+}
+
+/** Campo de data das folhas de concluir e de pagar, com hoje preenchido. */
+const campoData = (id, rotulo) => `<div class="grupo"><label for="${id}" class="rot">${rotulo}</label>
+      <input id="${id}" class="campo" type="date" value="${dataIso(hojeMeioDia())}" required></div>`;
 
 /** "3 × R$ 50,00", "30 km × R$ 2,00", "2 horas × R$ 80,00". */
 export function textoQtdValor(p) {
@@ -115,23 +133,23 @@ export function telaOS({ id, raiz }) {
       <main class="conteudo">
         <div class="titulo-bloco">
           <a href="#/cliente/${esc(os.ClienteID)}" class="link-cliente">${esc(os.ClienteNome)} ›</a>
-          <div class="linha-topo linha-titulo-os"><h1 class="titulo-grande">OS ${esc(os.Numero || '—')}</h1>${selosOS(os, true)}</div>
+          <div class="linha-topo linha-titulo-os"><h1 class="titulo-grande">OS ${esc(os.Numero || '—')}</h1>${excluida ? selosOS(os, true) : pg === 'semcobranca' ? `<span class="selos">${seloPagamento(os, true)}</span>` : ''}</div>
           <span class="sub">Expedição ${esc(os.DataExpedicao || '')}</span>
           ${tipos.length ? `<div class="tipos-detalhe">${tipos.map((t) => `<span class="etiqueta-tipo">${esc(t)}</span>`).join('')}</div>` : ''}
         </div>
         ${aviso(avisoTexto)}
         ${excluida ? '' : concluida
-          ? `<button type="button" class="btn btn-secundario" data-reabrir>${icone.renovar()}Reabrir OS</button>`
-          : `<button type="button" class="btn btn-primario btn-icone" data-concluir>${icone.ok('#FFFFFF')}<span>Concluir OS</span></button>`}
+          ? quadroStatus({ rotulo: 'Situação', classe: 'q-concluida', icone: icone.marcado(), titulo: 'Concluída',
+            sub: os.ConcluidaEm ? 'Em ' + String(os.ConcluidaEm).slice(0, 10) : '',
+            botao: `<button type="button" class="btn btn-desmarcar" data-reabrir>Reabrir OS</button>` })
+          : quadroStatus({ rotulo: 'Situação', classe: 'q-aberta', icone: icone.emAndamento(), titulo: os.Situacao || 'Aberta',
+            sub: 'Serviço em andamento', botao: `<button type="button" class="btn btn-desmarcar" data-concluir>Concluir OS</button>` })}
         ${excluida || pg === 'semcobranca' ? '' : pg === 'paga'
-          ? `<section aria-label="Pagamento" class="pago-quadro">
-              <div class="pago-linha">
-                <span class="pago-icone" aria-hidden="true">${icone.marcado()}</span>
-                <div class="pago-textos"><span class="t">Paga</span>${os.FormaPagamento ? `<span class="d">${esc(listaSeparada(os.FormaPagamento).join(' · '))}</span>` : ''}</div>
-              </div>
-              <button type="button" class="btn btn-desmarcar" data-desmarcar>Desmarcar como paga</button>
-            </section>`
-          : `<button type="button" class="btn btn-secundario btn-icone btn-pagar" data-registrar><span>Registrar pagamento</span></button>`}
+          ? quadroStatus({ rotulo: 'Pagamento', classe: 'q-paga', icone: icone.marcado(), titulo: 'Paga',
+            sub: [listaSeparada(os.FormaPagamento).join(' · '), os.DataPagamento ? 'em ' + os.DataPagamento : ''].filter(Boolean).join(' · '),
+            botao: `<button type="button" class="btn btn-desmarcar" data-desmarcar>Desmarcar como paga</button>` })
+          : quadroStatus({ rotulo: 'Pagamento', classe: 'q-naopaga', icone: icone.exclamacao(), titulo: 'Não paga',
+            sub: 'Falta receber ' + reais(numero(os.Total)), botao: `<button type="button" class="btn btn-desmarcar" data-registrar>Registrar pagamento</button>` })}
         ${itens.length ? `<section aria-labelledby="tit-eq" class="secao-lista">
           <h2 id="tit-eq" class="secao-titulo">Equipamentos <span class="mudo">(${itens.length})</span></h2>
           ${itens.map(({ item, procs, equipamento: e }) => {
@@ -197,12 +215,14 @@ export function telaOS({ id, raiz }) {
 
   function confirmarConcluir({ os }) {
     const f = abrirFolha(`<h2 id="tit-conc" class="folha-titulo">Concluir a OS ${esc(os.Numero)}?</h2>
-      <button type="button" class="btn btn-primario" data-sim>Concluir OS</button>
+      ${campoData('data-conc', 'Data da conclusão')}
+      <button type="button" class="btn btn-primario" data-sim>Concluir</button>
       <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-conc' });
     f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
     f.el.querySelector('[data-sim]').addEventListener('click', () => {
+      const data = f.el.querySelector('#data-conc').value;
       f.fechar();
-      acao('concluirOS', { id });
+      acao('concluirOS', { id, data });
     });
   }
 
@@ -217,7 +237,7 @@ export function telaOS({ id, raiz }) {
     });
   }
 
-  /** Folha com as formas de pagamento (opcionais) e o botão "Marcar como paga". */
+  /** Folha com as formas de pagamento (opcionais), a data do pagamento (hoje) e o botão "Registrar". */
   function registrarPagamento(os) {
     const cliente = dados.cliente(os.ClienteID);
     let formas = listaSeparada(os.FormaPagamento);
@@ -228,7 +248,8 @@ export function telaOS({ id, raiz }) {
         <legend class="rot">Forma de pagamento <span class="opc">(opcional)</span></legend>
         <div class="chips-grade">${dados.formasPagamento().map((x) => chip(x, formas.includes(x), `data-forma="${esc(x)}"`, 'chip chip-alto')).join('')}</div>
       </fieldset>
-      <button type="button" class="btn btn-primario" data-sim>Marcar como paga</button>
+      ${campoData('data-pag', 'Data do pagamento')}
+      <button type="button" class="btn btn-primario" data-sim>Registrar</button>
       <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-pag' });
     f.el.querySelectorAll('[data-forma]').forEach((b) => b.addEventListener('click', () => {
       const v = b.dataset.forma;
@@ -239,10 +260,11 @@ export function telaOS({ id, raiz }) {
     }));
     f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
     f.el.querySelector('[data-sim]').addEventListener('click', () => {
+      const data = f.el.querySelector('#data-pag').value;
       f.fechar();
       const ordem = dados.formasPagamento();
       const forma = ordem.filter((x) => formas.includes(x)).join('; ');
-      acao('marcarPagaOS', { id, paga: true, forma });
+      acao('marcarPagaOS', { id, paga: true, forma, data });
     });
   }
 
