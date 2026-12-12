@@ -1,0 +1,59 @@
+# Regras de negócio (decididas com o usuário)
+
+Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do usuário; ao mudar, atualizar este arquivo.
+
+## Ordem de serviço (OS) — o centro do app
+- Número automático e sequencial, não editável. O documento `os/{número}` é gravado junto com `config/contador` numa gravação conjunta (funciona sem internet); as regras do Firestore só aceitam contador + 1 e número inexistente. Número nunca é reaproveitado; OS não pode ser apagada de verdade (só ir para a lixeira). Primeira OS do app: 1950.
+- Uma OS tem: cliente, tipos (um ou mais: retirada, conserto local, manutenção corretiva, preventiva, cortesia, orçamento, garantia, instrução de uso), data, equipamentos do cliente (opcionais, cada um com seus procedimentos, defeito(s) relatado(s) e observações), procedimentos gerais (deslocamento, visita, pedágio…), desconto, forma(s) de pagamento, quem acompanhou, observações.
+- Situação: aberta → concluída → (reaberta → concluída). Pagamento separado: a pagar / paga. A mesma OS pode ir ao cliente como orçamento, depois "a pagar" e por fim paga (serve de recibo).
+- Concluir e registrar pagamento pedem a data (hoje já preenchida, pode mudar): ficam em `ConcluidaEm` e `DataPagamento`. Desmarcar como paga apaga a data do pagamento.
+- Cores no app todo: aberta/reaberta laranja, concluída azul, não pago vermelho, pago verde, sem cobrança cinza. Na tela da OS, situação e pagamento ficam em quadros com o botão da ação.
+- Estatísticas: números do topo e listas contam as OS concluídas, no ano da conclusão. Gráfico de serviços: concluídas no mês da conclusão (azul), abertas e reabertas no mês da expedição (laranja); a sem cobrança entra na cor da sua situação, listrada em diagonal (versão 109; antes era cinza). Gráfico de valores (sem as sem cobrança, com abertas e concluídas): pago no mês do pagamento (verde), não pago no mês da expedição (vermelho). Sem data de conclusão ou de pagamento registrada (pagamentos de antes da versão 108), vale a expedição.
+- Cortesia, orçamento e garantia ficam fora dos valores das estatísticas.
+- Listas das Estatísticas em barras horizontais (nome dentro da barra, em caixa alta): até 10 clientes mais atendidos, todos os tipos de OS e todos os tipos de equipamento com serviço no ano. "Procedimentos mais feitos" saiu da tela (versão 109); a contagem continua gravada em `porProc`.
+- Gráfico de valores: a parte de baixo (verde-escuro) é o recebido, a de cima (laranja) o que falta receber no mês. Tocar numa coluna (só meses com valor) abre a janela do mês: no gráfico de serviços, as OS do mês com o selo da situação (a sem cobrança mostra "—" no valor, sem selo próprio) e o texto "5 concluídos (1 sem cobrança), 2 abertos"; no de valores, recebido, a receber, total e as OS que faltam receber. Tocar numa OS abre a OS; voltar reabre a janela.
+
+## Procedimentos e valores
+- Procedimento: nome, cobrado por (unidade), quantidade × valor, descrição e observações (várias linhas), garantia e validade.
+- Valor do equipamento = soma dos procedimentos; o total pode ser editado ("Total editado"): aí o PDF da OS mostra só o valor do equipamento, mas os valores de cada procedimento continuam guardados. "Voltar ao cálculo automático" desfaz.
+- Catálogo em Ajustes › Procedimentos: gerais e por tipo de equipamento, com valores, descrição, observações, garantia e validade padrão. Escolher um do catálogo preenche tudo (tudo editável).
+- A OS guarda cópia dos dados do procedimento: mudar ou excluir o cadastro não altera OS antigas.
+- Caixa "para ser reutilizado" na tela de procedimento da OS: cadastra, atualiza (só os campos marcados) ou restaura da lixeira o procedimento (e o tipo) do catálogo; o nome do cadastro só muda em Ajustes (nome diferente = cadastro novo). Grava ao tocar no botão do procedimento, mesmo que a OS seja descartada.
+
+## Garantia e validade
+- **São do procedimento**, não do equipamento nem do tipo.
+- Garantia: Sem garantia, 1, 3, 6 meses ou Customizado (1–60). Uma opção sempre marcada. Fim da garantia em DD/MM/AAAA, contado da data do serviço.
+- Validade: só em procedimentos de equipamento; **só um procedimento por equipamento na OS pode ter validade** (os outros ficam "Sem validade").
+- Validade mostrada como MM/AAAA: vale até o último dia do mês (mês do serviço + N meses).
+- O equipamento só conta a validade de uma OS **enquanto ela está concluída**; reabrir ou excluir a OS devolve a validade anterior; concluir de novo devolve. Estatísticas seguem a mesma regra.
+- Listas mostram equipamentos na validade, vencendo (dias de alerta no Perfil) ou vencidos.
+
+## Tipos de equipamento e certificados
+- Cada tipo liga ou desliga "Gera certificado" (um tipo novo começa desligado); tipo com certificado exige validade. Modelos: Autoclave (só o tipo Autoclave) e Genérico (os demais).
+- O certificado sai quando um procedimento com validade (ex.: emissão de laudo) entra na OS, para tipos que geram certificado.
+- Texto do certificado: o primeiro de cada equipamento usa o texto modelo do tipo (campos [TIPO], [MARCA], [Nº DE SÉRIE], [MODELO], [OS]); as renovações reaproveitam o texto do último certificado, com a OS nova. Sai em negrito.
+- Tipo do equipamento não muda depois do cadastro; nome do tipo com equipamentos fica travado.
+
+## Documentos (PDF) e compartilhamentos
+- PDFs (via da OS e certificados) são gerados **no aparelho, na hora** (pdfmake), e mostrados no visualizador do app (pdf.js, só para ver: sem baixar, imprimir nem compartilhar; o compartilhar fica nos botões da tela). Nada é guardado em servidor de arquivos (o Spark não tem Storage).
+- Compartilhar (compartilhar do Android, com o arquivo) é a única saída. Ao concluir um compartilhamento o app grava uma **foto** dos dados impressos (`os/{nº}/compartilhamentos`); imagens (logo, assinatura, artes) não são copiadas: a foto aponta para a versão em `imagens/{hash}`.
+- Se os dados atuais diferem da última foto: aviso "Houve modificações depois do último compartilhamento, em … às …" e botão "Gerar nova versão e compartilhar". Histórico de compartilhamentos permite abrir/compartilhar versões antigas (compartilhar pelo histórico não grava foto nova). Vários certificados da mesma OS formam um documento só.
+- Caracteres fora da fonte (ex.: "⁰") são trocados antes de gerar o PDF ("º", "ª").
+
+## Cadastros
+- Cliente: nome, CNPJ, WhatsApp e telefone (separados, opcionais), endereço pelo CEP (ViaCEP), formas de pagamento em ordem de preferência (Pix, Dinheiro, Boleto, Transferência, Cartão de débito/crédito, Cheque), observações.
+- Equipamento: tipo (no cadastro começa sem escolha: o usuário escolhe), marca, modelo, nº de série ou patrimônio, tensão (127 V e/ou 220 V; as duas = bivolt), fabricação (ano obrigatório se preenchida, mês opcional), observações. Pode mudar de dono mantendo o histórico.
+- Ajustes: menu com três botões grandes (Tipos de equipamento, Procedimentos, Perfil da empresa); cada um abre uma tela própria com a seta de voltar.
+- Campos obrigatórios vazios ficam com a borda vermelha e "Obrigatório" embaixo, até serem preenchidos; ao salvar sem eles, continua a folha "Falta …".
+- Perfil da empresa (Ajustes): dados da empresa (nome, CNPJ, responsável, contatos, endereço), logo, assinatura, dias de alerta.
+
+## Lixeiras (exclusão por marca; nada é apagado)
+- Clientes, equipamentos, OS, tipos e procedimentos vão para a lixeira e podem ser restaurados; não há exclusão definitiva.
+- Excluir cliente pergunta se leva junto equipamentos e/ou OS; o que foi junto volta com ele.
+- Excluir tipo **não** manda os procedimentos dele para a lixeira (a marca antiga `ExcluidoComTipo` é ignorada); equipamentos continuam com o tipo, que some da escolha de equipamento novo. Procedimento com `Ativo: false` (formato antigo) conta como excluído.
+- Nome igual a um item da lixeira é recusado com aviso para restaurar.
+
+## Dados e limites (Spark)
+- Listas paginadas (20 por vez, rolagem infinita); busca pelo começo de qualquer palavra.
+- Resumos (topo da lista de OS, estatísticas do ano em `estatisticas/{ano}`) contados no servidor / somados a cada mudança; sem internet mostram "–".
+- Cache offline do Firestore ligado; faixa "Sem internet" e barra de status na cor dela.
