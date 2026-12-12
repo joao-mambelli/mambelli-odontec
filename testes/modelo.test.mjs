@@ -134,12 +134,14 @@ test('estatísticas: somar, reverter e ler', () => {
   assert.equal(soma.total, 1);
   assert.equal(soma.faturado, 43050);
   assert.deepEqual(soma.porMes, { 12: 1 });
+  assert.deepEqual(soma.aReceberMes, { 12: 43050 });
   assert.deepEqual(soma.porEquip, { Autoclave: 1 });
   // Pagar: só o "a receber" muda.
   const pago = m.contabilOS({ ...os, Paga: 'TRUE' }, tiposEquip);
   const d = m.deltaEstatisticas(c, pago)[2026];
-  assert.deepEqual(Object.keys(d).sort(), ['aReceber', 'nomes']);
+  assert.deepEqual(Object.keys(d).sort(), ['aReceber', 'aReceberMes', 'nomes']);
   assert.equal(d.aReceber, -43050);
+  assert.deepEqual(d.aReceberMes, { 12: -43050 });
   // Reabrir: tudo volta.
   const r = m.deltaEstatisticas(c, null)[2026];
   assert.equal(r.total, -1);
@@ -147,6 +149,8 @@ test('estatísticas: somar, reverter e ler', () => {
   const lido = m.lerEstatisticas({ ...soma, nomes: { c1: 'Ana' } });
   assert.equal(lido.faturado, 430.5);
   assert.equal(lido.porMes[11], 1);
+  assert.equal(lido.aReceberMes[11], 430.5);
+  assert.equal(lido.aReceberMes[0], 0);
   assert.equal(lido.clientesAtendidos, 1);
   assert.deepEqual(lido.clientes, [{ id: 'c1', nome: 'Ana', n: 1 }]);
 });

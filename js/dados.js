@@ -421,6 +421,18 @@ export function listaOS(f) {
   return listas.os;
 }
 
+/**
+ * Serviços de um mês das estatísticas (janela do gráfico): OS concluídas e não excluídas com a expedição no mês,
+ * da mais antiga para a mais nova. Usa os campos ano e mes da OS (o índice já existe, o da lista de OS).
+ * Sem internet, vem o que estiver na cópia do aparelho.
+ */
+export async function osDoMes(ano, mes) {
+  const snap = await lerConsulta(consultaOS([['Situacao', '==', 'Concluída'], ['ano', '==', ano], ['mes', '==', mes]]));
+  const lista = snap.docs.map((d) => guardarSnap('os', d)).filter((o) => o && ativo(o) && foiConcluida(o));
+  return lista.sort((a, b) => (dataIso(a.DataExpedicao).localeCompare(dataIso(b.DataExpedicao))) || a.numero - b.numero);
+}
+const dataIso = (d) => String(d || '').split('/').reverse().join('-');
+
 /** Lê a próxima página (ou, com reler, tudo o que já estava carregado, de novo). Devolve true se a lista mudou. */
 export function maisOS(lista, { reler = false } = {}) {
   if (lista.carregando) return lista.carregando;
@@ -578,7 +590,7 @@ export async function carregarRota(caminho, busca) {
   }
   if (caminho === 'os') return primeiraPagina(listas.os || listaOS(FILTROS_PADRAO), maisOS);
   if (caminho === 'clientes') return primeiraPagina(listas.clientes || listaClientes(''), maisClientes);
-  if (caminho === 'ajustes' || caminho === 'ajustes/tipos/excluidos') return carregarContagemTipos();
+  if (caminho === 'ajustes/tipos' || caminho === 'ajustes/tipos/excluidos') return carregarContagemTipos();
   if ((m = caminho.match(/^ajustes\/tipo\/([^/]+)$/)) && m[1] !== 'novo') return carregarInfoTipo(decodeURIComponent(m[1]));
   if (caminho === 'clientes/excluidos') return carregarExcluidos('clientes');
   if (caminho === 'os/excluidas') return carregarExcluidos('os');

@@ -547,6 +547,7 @@ export function deltaEstatisticas(antes, depois) {
     somar(c.ano, 'total', null, s);
     somar(c.ano, 'faturado', null, s * c.total);
     somar(c.ano, 'aReceber', null, s * c.aReceber);
+    somar(c.ano, 'aReceberMes', String(c.mes), s * c.aReceber);
     somar(c.ano, 'porMes', String(c.mes), s);
     somar(c.ano, 'valorMes', String(c.mes), s * c.total);
     somar(c.ano, 'porCliente', c.clienteId, s);
@@ -590,6 +591,7 @@ export function lerEstatisticas(doc) {
     aReceber: (d.aReceber || 0) / 100,
     porMes: mes(d.porMes),
     valorMes: mes(d.valorMes, (c) => c / 100),
+    aReceberMes: mes(d.aReceberMes, (c) => c / 100),
     clientes: ranking(d.porCliente, 5).map(([id, n]) => ({ id, nome: nomes[id] || 'Cliente', n })),
     porTipoOS: ranking(d.porTipoOS, 10),
     procedimentos: ranking(d.porProc, 5),

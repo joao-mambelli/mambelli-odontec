@@ -57,9 +57,9 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
   } else if (rascunho && manterRascunho && rascunhoRota === rotaNovo) {
     estado = rascunho;
   } else {
-    const tipo = dados.nomesTipos()[0] || '';
+    // O tipo começa em branco: o usuário escolhe (antes vinha o primeiro da lista, fácil de passar sem ver).
     estado = {
-      ClienteID: clienteFixo || '', Tipo: tipo, Marca: '', Modelo: '', identTipo: 'ns', identValor: '',
+      ClienteID: clienteFixo || '', Tipo: '', Marca: '', Modelo: '', identTipo: 'ns', identValor: '',
       Observacoes: '', v127: false, v220: false, fabAno: '', fabMes: '',
     };
     rascunho = estado;
@@ -82,7 +82,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
     } else {
       blocoCliente = `<div class="grupo">
         <label for="cliente" class="rot">Cliente</label>
-        <select id="cliente" class="campo">
+        <select id="cliente" class="campo" data-obrig>
           ${estado.ClienteID ? '' : '<option value="" selected disabled>Escolha o cliente</option>'}
           ${clientes.map((c) => `<option value="${esc(c.ID)}"${c.ID === estado.ClienteID ? ' selected' : ''}>${esc(c.Nome)}${c.ExcluidoEm ? ' (excluído)' : ''}</option>`).join('')}
         </select>
@@ -98,7 +98,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
       : `<div class="grupo">
           <div class="secao-cab"><label for="tipo" class="rot">Tipo</label>
             <a href="#/ajustes/tipo/novo?voltar=equipamento" class="btn-peq btn-adicionar" data-novo-tipo>${icone.mais(16)}Novo tipo</a></div>
-          <select id="tipo" class="campo">
+          <select id="tipo" class="campo" data-obrig>
             ${estado.Tipo ? '' : '<option value="" selected disabled>Escolha o tipo</option>'}
             ${dados.nomesTipos().map((t) => `<option value="${esc(t)}"${estado.Tipo === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}
           </select>
@@ -111,9 +111,9 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
         ${blocoTipo}
         <div class="grade-2">
           <div class="grupo"><label for="marca" class="rot">Marca <span class="opc">(opcional)</span></label>
-            <input id="marca" class="campo maiusc" type="text" placeholder="Ex.: CRISTOFOLI" value="${esc(estado.Marca)}" data-campo="Marca"></div>
+            <input id="marca" class="campo maiusc" type="text" placeholder="Marca" value="${esc(estado.Marca)}" data-campo="Marca"></div>
           <div class="grupo"><label for="modelo" class="rot">Modelo <span class="opc">(opcional)</span></label>
-            <input id="modelo" class="campo maiusc" type="text" placeholder="Ex.: 12 L" value="${esc(estado.Modelo)}" data-campo="Modelo"></div>
+            <input id="modelo" class="campo maiusc" type="text" placeholder="Modelo" value="${esc(estado.Modelo)}" data-campo="Modelo"></div>
         </div>
         <div class="grupo">
           <label for="ident" class="rot">Nº de série ou patrimônio <span class="opc">(opcional)</span></label>
@@ -122,7 +122,7 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
               <option value="ns"${estado.identTipo === 'ns' ? ' selected' : ''}>n/s</option>
               <option value="patrimonio"${estado.identTipo === 'patrimonio' ? ' selected' : ''}>patrimônio</option>
             </select>
-            <input id="ident" class="campo maiusc" type="text" placeholder="Ex.: 1708678" value="${esc(estado.identValor)}" data-campo="identValor">
+            <input id="ident" class="campo maiusc" type="text" placeholder="Nº de série ou patrimônio" value="${esc(estado.identValor)}" data-campo="identValor">
           </div>
         </div>
         <fieldset class="grupo-fs">
@@ -141,12 +141,12 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
                 ${MESES_CURTOS.map((m, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${String(estado.fabMes).padStart(2, '0') === v ? ' selected' : ''}>${v} · ${m}</option>`; }).join('')}
               </select></div>
             <div class="grupo"><label for="fabAno" class="rot-peq">Ano</label>
-              <input id="fabAno" class="campo" type="text" inputmode="none" data-teclado="ano" autocomplete="off" maxlength="4" placeholder="Ex.: 2019" value="${esc(estado.fabAno)}"></div>
+              <input id="fabAno" class="campo" type="text" inputmode="none" data-teclado="ano" autocomplete="off" maxlength="4" placeholder="Ano" value="${esc(estado.fabAno)}"></div>
           </div>
         </fieldset>
         <div class="grupo">
           <label for="obs" class="rot">Observações <span class="opc">(opcional)</span></label>
-          <textarea id="obs" class="campo-texto campo-linha" rows="1" placeholder="Ex.: fica na sala de esterilização" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
+          <textarea id="obs" class="campo-texto campo-linha" rows="1" placeholder="Observações" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir equipamento</button>` : ''}
       </main>

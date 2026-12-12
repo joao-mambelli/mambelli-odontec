@@ -107,11 +107,16 @@ test('abrir, concluir, pagar, reabrir e excluir a OS: validades e estatísticas 
   assert.equal(est.total, 1);
   assert.equal(est.faturado, 40000);
   assert.equal(est.aReceber, 40000);
+  assert.deepEqual(est.aReceberMes, { 12: 40000 }, 'a receber também no mês da expedição');
+  // Janela do mês nas estatísticas: a OS concluída aparece em dezembro, e só lá.
+  assert.deepEqual((await dados.osDoMes(2026, 12)).map((o) => o.ID), ['1950']);
+  assert.deepEqual(await dados.osDoMes(2026, 11), []);
   assert.equal(est.porProc.Laudo, 1);
 
   await executar('marcarPagaOS', { id: '1950', paga: true, forma: 'Pix' });
   est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
   assert.equal(est.aReceber, 0);
+  assert.equal(est.aReceberMes[12], 0);
   assert.equal(est.faturado, 40000);
   assert.equal((await getDoc(doc(db, 'os/1950'))).data().pg, 'paga');
 

@@ -504,6 +504,7 @@ export function estatisticasServicos(lista, nomeCliente, ano) {
   });
   const porMes = Array(12).fill(0);
   const valorMes = Array(12).fill(0);
+  const aReceberMes = Array(12).fill(0);
   const porCliente = new Map();
   const porTipoOS = new Map();
   const porProc = new Map();
@@ -518,7 +519,10 @@ export function estatisticasServicos(lista, nomeCliente, ano) {
       const total = numero(os.Total);
       valorMes[mes] += total;
       faturado += total;
-      if (pagamentoOS(os) === 'pendente') aReceber += total;
+      if (pagamentoOS(os) === 'pendente') {
+        aReceber += total;
+        aReceberMes[mes] += total;
+      }
     }
     porCliente.set(os.ClienteID, (porCliente.get(os.ClienteID) || 0) + 1);
     tiposDaOS(os).forEach((t) => porTipoOS.set(t, (porTipoOS.get(t) || 0) + 1));
@@ -534,6 +538,7 @@ export function estatisticasServicos(lista, nomeCliente, ano) {
     aReceber,
     porMes,
     valorMes,
+    aReceberMes,
     clientes: ranking(porCliente, 5).map(([id, n]) => ({ id, nome: nomeCliente(id), n })),
     porTipoOS: ranking(porTipoOS, 10),
     procedimentos: ranking(porProc, 5),

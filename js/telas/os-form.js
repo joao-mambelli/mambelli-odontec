@@ -217,7 +217,7 @@ export function telaFormOS({ raiz }) {
           <div class="campo-travado">${icone.cadeado()}${esc(cliente ? cliente.Nome : '')}</div>
 </div>`
       : `<div class="grupo"><label for="cliente" class="rot">Cliente</label>
-          <select id="cliente" class="campo">
+          <select id="cliente" class="campo" data-obrig>
             ${r.ClienteID ? '' : '<option value="" selected disabled>Escolha o cliente</option>'}
             ${clientes.map((c) => `<option value="${esc(c.ID)}"${c.ID === r.ClienteID ? ' selected' : ''}>${esc(c.Nome)}</option>`).join('')}
           </select></div>`;
@@ -229,11 +229,11 @@ export function telaFormOS({ raiz }) {
           <div class="grupo"><span class="rot">Nº da OS</span>
             <div class="campo-travado">${icone.cadeado()}${esc(editando ? r.numero : dados.proximaOS())}</div></div>
           <div class="grupo"><label for="expedicao" class="rot">Expedição</label>
-            <input id="expedicao" class="campo" type="date" value="${esc(r.DataExpedicao)}"></div>
+            <input id="expedicao" class="campo" type="date" value="${esc(r.DataExpedicao)}" data-obrig></div>
         </div>
         <fieldset class="grupo-fs">
           <legend class="rot">Tipo da OS</legend>
-          <div class="chips-grade">${dados.tiposOS().map((t) => chip(t, r.Tipos.includes(t), `data-tipo-os="${esc(t)}"`, 'chip chip-alto')).join('')}</div>
+          <div class="chips-grade" data-obrig-grupo>${dados.tiposOS().map((t) => chip(t, r.Tipos.includes(t), `data-tipo-os="${esc(t)}"`, 'chip chip-alto')).join('')}</div>
           ${avisoSemValor ? `<div role="status" class="aviso aviso-alerta">Valores não serão considerados nas estatísticas. OS não poderá ser marcada como paga.</div>` : ''}
           <span class="dica">Selecione 1 ou mais</span>
         </fieldset>
@@ -258,7 +258,7 @@ export function telaFormOS({ raiz }) {
         <section aria-label="Totais" class="cartao tabela" data-totais>${htmlTotais(tot)}</section>
         <div class="grupo">
           <label for="quem" class="rot">Quem acompanhou <span class="opc">(opcional)</span></label>
-          <input id="quem" class="campo maiusc" type="text" placeholder="Ex.: DRA. ANA, RECEPÇÃO" value="${esc(r.QuemAcompanhou)}">
+          <input id="quem" class="campo maiusc" type="text" placeholder="Quem acompanhou" value="${esc(r.QuemAcompanhou)}">
         </div>
         <div class="grupo">
           <label for="obs-os" class="rot">Observações <span class="opc">(opcional)</span></label>
@@ -439,11 +439,11 @@ export function telaItemOS({ raiz }) {
         </div>
         <div class="grupo">
           <label for="data-item" class="rot">Data do serviço</label>
-          <input id="data-item" class="campo" type="date" value="${esc(it.Data)}">
+          <input id="data-item" class="campo" type="date" value="${esc(it.Data)}" data-obrig>
         </div>
         <div class="grupo">
           <label for="defeito" class="rot">Defeito(s) relatado(s) <span class="opc">(opcional)</span></label>
-          <textarea id="defeito" class="campo-texto campo-linha" rows="1" placeholder="Ex.: não está esquentando">${esc(it.DefeitoRelatado)}</textarea>
+          <textarea id="defeito" class="campo-texto campo-linha" rows="1" placeholder="Defeito(s) relatado(s)">${esc(it.DefeitoRelatado)}</textarea>
         </div>
         <section aria-labelledby="tit-procs" class="secao-lista">
           <h2 id="tit-procs" class="secao-titulo">Procedimentos <span class="mudo">(${it.procedimentos.length}) · opcional</span></h2>
@@ -462,7 +462,7 @@ export function telaItemOS({ raiz }) {
         </section>
         <div class="grupo">
           <label for="obs-item" class="rot">Observações <span class="opc">(opcional)</span></label>
-          <textarea id="obs-item" class="campo-texto campo-linha" rows="1" placeholder="Ex.: borracha da porta ressecada">${esc(it.Observacao)}</textarea>
+          <textarea id="obs-item" class="campo-texto campo-linha" rows="1" placeholder="Observações">${esc(it.Observacao)}</textarea>
         </div>
         ${comCert ? `<section aria-labelledby="tit-cert" class="secao-lista">
           <h2 id="tit-cert" class="secao-titulo">Configurações do certificado</h2>
@@ -659,7 +659,9 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       <button type="button" role="checkbox" aria-checked="${cad.marcado}" class="caixa cad-principal${cad.marcado ? ' marcada' : ''}" data-cad-principal>
         ${quadroCaixa()}<span class="caixa-textos"><span class="t">${esc(of.texto)}</span></span></button>
       <div class="cad-desliza${cad.marcado && of.campos.length ? ' aberto' : ''}" data-cad-filhos>
-        <div class="cad-desliza-dentro">${of.campos.length ? `<div class="cad-filhos" role="group" aria-label="O que vai para o cadastro">${filhos}</div>` : ''}</div>
+        <div class="cad-desliza-dentro">${of.campos.length ? `<div class="cad-filhos" role="group" aria-labelledby="tit-cad-filhos">
+          <span id="tit-cad-filhos" class="cad-filhos-titulo">${of.existente ? 'O que atualizar no cadastro?' : 'O que salvar no cadastro?'}</span>
+          <span class="cad-filhos-dica">Desmarque o que não quiser guardar.</span>${filhos}</div>` : ''}</div>
       </div>
     </div>`;
   }
@@ -765,7 +767,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
               : 'Nenhum procedimento geral cadastrado. Cadastre em Ajustes › Procedimentos, ou digite abaixo.'}</span>`}
         </div>
         <div class="grupo"><label for="nome-proc" class="rot">Nome do procedimento</label>
-          <input id="nome-proc" class="campo maiusc" type="text" value="${esc(estado.nome)}" placeholder="${doItem ? 'Ex.: TROCA DA VÁLVULA' : 'Ex.: DESLOCAMENTO'}" autocomplete="off"></div>
+          <input id="nome-proc" class="campo maiusc" type="text" value="${esc(estado.nome)}" placeholder="Nome do procedimento" autocomplete="off" data-obrig></div>
         <section class="cartao bloco-conta" aria-label="Valores">
           <div class="bc-topo"><span class="bc-rot" id="rot-unid">Cobrado por</span>
             <div class="segmento" role="group" aria-labelledby="rot-unid">${[['vez', 'Vez'], ['km', 'Km'], ['hora', 'Hora']].filter(([u]) => !doItem || u !== 'km' || estado.unidade === 'km')
@@ -785,7 +787,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
         </section>
         <div class="grupo">
           <label for="desc-proc" class="rot">Descrição <span class="opc">(opcional)</span></label>
-          <textarea id="desc-proc" class="campo-texto campo-linha" rows="1" placeholder="${doItem ? 'Ex.: borracha original' : 'Ex.: ida e volta até a clínica'}">${esc(estado.descricao)}</textarea>
+          <textarea id="desc-proc" class="campo-texto campo-linha" rows="1" placeholder="Descrição">${esc(estado.descricao)}</textarea>
         </div>
         <div class="grupo">
           <label for="obs-proc" class="rot">Observações <span class="opc">(opcional)</span></label>

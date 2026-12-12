@@ -198,6 +198,8 @@ test('estatísticas: só OS concluídas e não excluídas do ano; cortesia fora 
   assert.equal(est.faturado, 450.5);
   assert.equal(est.aReceber, 300);
   assert.deepEqual(est.porMes.slice(0, 3), [1, 0, 2]);
+  // A receber por mês: a de janeiro está pendente; em março, a cortesia não conta e a outra está paga.
+  assert.deepEqual(est.aReceberMes.slice(0, 3), [300, 0, 0]);
   assert.deepEqual(est.clientes.map((c) => [c.id, c.n]), [['C1', 2], ['C2', 1]]);
   assert.deepEqual(est.equipamentos, [['Autoclave', 3]]);
   assert.deepEqual(est.porTipoOS, [['Manutenção preventiva', 2], ['Cortesia', 1]]);

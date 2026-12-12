@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 105;
+export const VERSAO_APP = 107;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -377,8 +377,11 @@ function atualizarProtecao() {
   }
 }
 
-/** Pergunta se descarta as alterações. Descartar sai da tela; Continuar fecha a pergunta e segue na tela. */
-export function perguntarDescarte() {
+/**
+ * Pergunta se descarta as alterações. Descartar sai da tela (para a tela-mãe ou, com depois, faz o que
+ * depois mandar: ir para outra aba, por exemplo); Continuar fecha a pergunta e segue na tela.
+ */
+export function perguntarDescarte(depois = null) {
   const f = abrirFolha(`<h2 id="tit-descartar" class="folha-titulo">Descartar alterações?</h2>
     <p class="folha-texto">As alterações feitas nesta tela ainda não foram salvas.</p>
     <button type="button" class="btn btn-perigo" data-descartar>Descartar alterações</button>
@@ -389,7 +392,8 @@ export function perguntarDescarte() {
   f.el.querySelector('[data-descartar]').addEventListener('click', () => {
     saindo = true;
     f.fechar();
-    if (sairDaTela) sairDaTela();
+    if (depois) depois();
+    else if (sairDaTela) sairDaTela();
   });
 }
 
@@ -445,4 +449,54 @@ export function mostrarErro(texto, titulo = 'Não deu certo') {
     <p class="folha-texto">${esc(texto)}</p>
     <button type="button" class="btn btn-primario" data-ok>Entendi</button>`, { rotulo: 'tit-erro' });
   f.el.querySelector('[data-ok]').addEventListener('click', f.fechar);
+}
+
+// ---------- Campos obrigatórios ----------
+// Campo obrigatório vazio fica com a borda vermelha e "Obrigatório" embaixo; ao preencher, volta ao normal.
+// Nas telas: data-obrig no campo (input, select, textarea) ou, num grupo de chips, data-obrig-grupo no grupo
+// (preenchido quando algum chip está marcado). A mensagem é posta logo depois do campo ou do grupo.
+
+const ICONE_OBRIG = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>', { tam: 16, traco: 2.2 });
+
+function obrigVazio(el) {
+  if (el.hasAttribute('data-obrig-grupo')) return !el.querySelector('.sel, [aria-pressed="true"], [aria-checked="true"]');
+  return !String(el.value || '').trim();
+}
+
+/** Marca ou desmarca os campos obrigatórios da tela (idempotente). */
+export function atualizarObrigatorios(raiz = document) {
+  raiz.querySelectorAll('[data-obrig], [data-obrig-grupo]').forEach((el) => {
+    const vazio = obrigVazio(el);
+    let msg = el.nextElementSibling;
+    if (!msg || !msg.classList.contains('msg-obrig')) {
+      if (!vazio) return;
+      msg = document.createElement('span');
+      msg.className = 'msg-obrig';
+      msg.innerHTML = ICONE_OBRIG + 'Obrigatório';
+      el.after(msg);
+    }
+    el.classList.toggle('campo-obrig', vazio);
+    if (msg.hidden === vazio) msg.hidden = !vazio;
+  });
+}
+
+let obrigAgendado = false;
+function agendarObrigatorios() {
+  if (obrigAgendado) return;
+  obrigAgendado = true;
+  setTimeout(() => {
+    obrigAgendado = false;
+    const tela = document.getElementById('tela');
+    if (tela) atualizarObrigatorios(tela);
+  }, 0);
+}
+if (typeof document !== 'undefined') {
+  // Ao digitar, escolher ou tocar (chips), e quando a tela é redesenhada.
+  ['input', 'change', 'click'].forEach((ev) => document.addEventListener(ev, agendarObrigatorios, true));
+  const iniciar = () => {
+    const tela = document.getElementById('tela');
+    if (tela) new MutationObserver(agendarObrigatorios).observe(tela, { childList: true, subtree: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
+  else iniciar();
 }

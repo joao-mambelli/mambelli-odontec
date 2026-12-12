@@ -52,7 +52,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
     raiz.innerHTML = `<div class="tela">
       ${cabecalho(editando ? 'Editar cliente' : 'Novo cliente', { tituloH1: true, voltar: daMaquina ? 'Voltar para o cadastro do equipamento' : 'Voltar' })}
       <main class="conteudo form form-cliente">
-        ${campo('nome', 'Nome', 'Nome do cliente', { marcador: 'Ex.: CLÍNICA SORRISO ou DRA. ANA SOUZA' })}
+        ${campo('nome', 'Nome', 'Nome do cliente', { marcador: 'Nome do cliente', extra: 'data-obrig' })}
         ${campo('cnpj', 'CNPJ', 'CNPJ', { opcional: true, modoTeclado: 'none', marcador: '00.000.000/0000-00', extra: 'data-teclado="cnpj" autocomplete="off"' })}
         <div class="grade-fones">
           ${campo('whats', 'WhatsApp', 'WhatsApp', { opcional: true, modoTeclado: 'none', marcador: '(00) 00000-0000', extra: 'data-teclado="telefone" autocomplete="off"' })}
@@ -64,16 +64,16 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
           <div class="dica-lado"><span class="dica" id="dica-cep" aria-live="polite">${esc(dicaCep)}</span></div>
         </div>
         <div class="grade-3-1">
-          ${campo('rua', 'Rua', 'Logradouro', { marcador: 'Ex.: RUA DAS FLORES' })}
-          ${campo('num', 'Numero', 'Nº', { modoTeclado: 'none', marcador: 'Ex.: 123', extra: 'data-teclado="numero" autocomplete="off" maxlength="12"' })}
+          ${campo('rua', 'Rua', 'Logradouro', { marcador: 'Logradouro' })}
+          ${campo('num', 'Numero', 'Nº', { modoTeclado: 'none', marcador: 'Nº', extra: 'data-teclado="numero" autocomplete="off" maxlength="12"' })}
         </div>
         <div class="grade-2">
-          ${campo('bairro', 'Bairro', 'Bairro', { marcador: 'Ex.: CENTRO' })}
-          ${campo('compl', 'Complemento', 'Complemento', { opcional: true, curto: true, marcador: 'Ex.: SALA 4' })}
+          ${campo('bairro', 'Bairro', 'Bairro', { marcador: 'Bairro' })}
+          ${campo('compl', 'Complemento', 'Complemento', { opcional: true, curto: true, marcador: 'Complemento' })}
         </div>
         <div class="grade-3-1">
-          ${campo('cidade', 'Cidade', 'Cidade', { marcador: 'Ex.: CAMPINAS' })}
-          ${campo('uf', 'UF', 'UF', { marcador: 'Ex.: SP', extra: 'maxlength="2" autocapitalize="characters"' })}
+          ${campo('cidade', 'Cidade', 'Cidade', { marcador: 'Cidade' })}
+          ${campo('uf', 'UF', 'UF', { marcador: 'UF', extra: 'maxlength="2" autocapitalize="characters"' })}
         </div>
         <h2 class="secao">Pagamento</h2>
         <fieldset class="grupo-fs">
@@ -87,7 +87,7 @@ export function telaFormCliente({ modo, id }, { raiz, busca }) {
         </fieldset>
         <div class="grupo">
           <label for="obs" class="rot">Observações <span class="opc">(opcional)</span></label>
-          <textarea id="obs" class="campo-texto campo-linha" rows="1" placeholder="Ex.: falar com a recepção; atende só de manhã" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
+          <textarea id="obs" class="campo-texto campo-linha" rows="1" placeholder="Observações" data-campo="Observacoes">${esc(estado.Observacoes)}</textarea>
         </div>
         ${editando ? `<button type="button" class="btn btn-perigo-contorno" data-excluir>${icone.lixeira(18)}Excluir cliente</button>` : ''}
       </main>

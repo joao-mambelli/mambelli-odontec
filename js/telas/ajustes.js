@@ -1,5 +1,6 @@
 /**
- * Telas 15. Ajustes em 3 abas (Tipos de equipamento, Procedimentos, Perfil),
+ * Telas 15. Ajustes: um menu com três botões grandes (Tipos de equipamento, Procedimentos, Perfil da empresa);
+ * cada seção abre numa tela própria, com a seta de voltar e sem a barra de baixo.
  * 15b/15c. Novo e editar tipo, 26/27. Novo e editar procedimento, lixeiras de tipos e de procedimentos.
  */
 import * as dados from '../dados.js';
@@ -22,22 +23,32 @@ function contagem(n) {
   return n + (n === 1 ? ' equipamento' : ' equipamentos');
 }
 
-const ABAS = [
-  ['ajustes', 'Tipos de equipamento'],
-  ['ajustes/procedimentos', 'Procedimentos'],
-  ['ajustes/perfil', 'Perfil'],
+const svgSecao = (d) => `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SECOES = [
+  ['ajustes/tipos', 'Tipos de equipamento', '<rect x="4" y="7" width="16" height="12" rx="2"/><path d="M8 7V5h8v2M9 13h6"/>'],
+  ['ajustes/procedimentos', 'Procedimentos', '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'],
+  ['ajustes/perfil', 'Perfil da empresa', '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M3 21h18"/>'],
 ];
 
-function moldura(ativa, conteudo, { rodape = '' } = {}) {
+/** Tela de uma seção dos Ajustes: seta de voltar (para o menu), título e o conteúdo. */
+function moldura(titulo, conteudo, { rodape = '' } = {}) {
   return `<div class="tela">
-    <header class="cab-principal cab-centro"><h1>Ajustes</h1><span class="versao-app">Versão ${VERSAO_APP}</span></header>
-    <nav class="abas-topo" aria-label="Seções de ajustes">
-      ${ABAS.map(([rota, rot]) => `<a href="#/${rota}" class="aba-topo${rota === ativa ? ' sel' : ''}"${rota === ativa ? ' aria-current="page"' : ''}>${rot}</a>`).join('')}
-    </nav>
+    ${cabecalho(titulo, { tituloH1: true })}
     ${conteudo}
     ${rodape}
+  </div>`;
+}
+
+/** Menu dos Ajustes (aba da barra de baixo). */
+export function telaAjustes({ raiz }) {
+  raiz.innerHTML = `<div class="tela">
+    <header class="cab-principal cab-centro"><h1>Ajustes</h1><span class="versao-app">Versão ${VERSAO_APP}</span></header>
+    <main class="conteudo menu-ajustes">
+      ${SECOES.map(([rota, titulo, d]) => `<a href="#/${rota}" class="btn-secao"><span class="btn-secao-icone">${svgSecao(d)}</span><span class="btn-secao-texto">${titulo}</span>${icone.seta()}</a>`).join('')}
+    </main>
     ${barraInferior('ajustes')}
   </div>`;
+  return { pai: 'os' };
 }
 
 function resumoProc(p) {
@@ -70,10 +81,10 @@ function linhaProcedimento(p) {
   </a>`;
 }
 
-export function telaAjustes({ raiz }) {
+export function telaAjustesTipos({ raiz }) {
   const avisoTexto = pegarAviso();
   const tipos = dados.tipos();
-  raiz.innerHTML = moldura('ajustes', `<main class="conteudo">
+  raiz.innerHTML = moldura('Tipos de equipamento', `<main class="conteudo">
       ${aviso(avisoTexto)}
       <div class="secao-cab">
         <a href="#/ajustes/tipo/novo" class="btn-peq">${icone.mais(16)}Novo tipo</a>
@@ -91,7 +102,7 @@ export function telaAjustes({ raiz }) {
         }).join('') || '<p class="vazio vazio-peq">Nenhum tipo cadastrado.</p>'}
       </div>
     </main>`);
-  return { pai: 'os' };
+  return { pai: 'ajustes' };
 }
 
 export function telaAjustesProcedimentos({ raiz }) {
@@ -100,7 +111,7 @@ export function telaAjustesProcedimentos({ raiz }) {
   const gerais = todos.filter((p) => !p.Tipo);
   // Todo tipo aparece, mesmo sem procedimentos (título com a lista vazia).
   const porTipo = dados.nomesTipos().map((t) => [t, todos.filter((p) => p.Tipo === t)]);
-  raiz.innerHTML = moldura('ajustes/procedimentos', `<main class="conteudo">
+  raiz.innerHTML = moldura('Procedimentos', `<main class="conteudo">
       ${aviso(avisoTexto)}
       <section aria-label="Procedimentos gerais" class="secao-lista">
         ${cabGrupo('Gerais', '', '#/ajustes/procedimento/novo', 'Adicionar procedimento geral')}
@@ -112,25 +123,25 @@ export function telaAjustesProcedimentos({ raiz }) {
       </section>`).join('')}
       ${porTipo.some(([, l]) => l.length) ? '' : '<p class="dica">Nenhum tipo de equipamento tem procedimentos próprios ainda.</p>'}
     </main>`);
-  return { pai: 'os' };
+  return { pai: 'ajustes' };
 }
 
-// [chave, rótulo, tipo, teclado, obrigatório, exemplo]. O endereço fica separado como no cadastro de cliente.
+// [chave, rótulo, tipo, teclado, obrigatório, texto de fundo (o próprio rótulo, ou a máscara nos números)]. O endereço fica separado como no cadastro de cliente.
 const CAMPOS_PERFIL = [
-  ['nome', 'Nome da empresa', 'text', '', true, 'Ex.: ODONTO TEC MANUTENÇÕES'],
+  ['nome', 'Nome da empresa', 'text', '', true, 'Nome da empresa'],
   ['cnpj', 'CNPJ', 'text', 'none', true, '00.000.000/0000-00'],
-  ['responsavel', 'Responsável técnico', 'text', '', true, 'Ex.: JOÃO DA SILVA'],
+  ['responsavel', 'Responsável técnico', 'text', '', true, 'Responsável técnico'],
   // Telefones com type="text": com type="tel" o Android abre o teclado numérico dele junto com o do app.
   ['telefone', 'Telefone', 'text', 'none', false, '(00) 0000-0000'],
   ['whatsapp', 'WhatsApp', 'text', 'none', false, '(00) 00000-0000'],
-  ['email', 'E-mail', 'email', 'email', false, 'Ex.: contato@empresa.com.br'],
+  ['email', 'E-mail', 'email', 'email', false, 'E-mail'],
   ['cep', 'CEP', 'text', 'none', false, '00000-000'],
-  ['rua', 'Logradouro', 'text', '', false, 'Ex.: RUA DAS FLORES'],
-  ['numero', 'Nº', 'text', 'none', false, 'Ex.: 123'],
-  ['bairro', 'Bairro', 'text', '', false, 'Ex.: CENTRO'],
-  ['complemento', 'Complemento', 'text', '', false, 'Ex.: SALA 4'],
-  ['cidade', 'Cidade', 'text', '', false, 'Ex.: CAMPINAS'],
-  ['uf', 'UF', 'text', '', false, 'Ex.: SP'],
+  ['rua', 'Logradouro', 'text', '', false, 'Logradouro'],
+  ['numero', 'Nº', 'text', 'none', false, 'Nº'],
+  ['bairro', 'Bairro', 'text', '', false, 'Bairro'],
+  ['complemento', 'Complemento', 'text', '', false, 'Complemento'],
+  ['cidade', 'Cidade', 'text', '', false, 'Cidade'],
+  ['uf', 'UF', 'text', '', false, 'UF'],
 ];
 /** Campos que usam o teclado numérico do app (teclado-valor.js). */
 const TECLADO_PERFIL = { cnpj: 'cnpj', telefone: 'telefone', whatsapp: 'telefone', cep: 'cep', numero: 'numero' };
@@ -190,12 +201,12 @@ export function telaAjustesPerfil({ raiz }) {
     const endereco = ['cep', 'rua', 'numero', 'bairro', 'complemento', 'cidade', 'uf'].includes(k);
     return `<div class="grupo">
           <label for="pf-${k}" class="rot">${rot}${obrig || endereco ? '' : ' <span class="opc">(opcional)</span>'}</label>
-          <input id="pf-${k}" class="campo${MAIUSC_PERFIL.has(k) ? ' maiusc' : ''}" type="${tipo}"${modo ? ` inputmode="${modo}"` : ''}${marcador ? ` placeholder="${esc(marcador)}"` : ''} value="${esc(estado[k] || '')}" data-pf="${k}"${TECLADO_PERFIL[k] ? ` data-teclado="${TECLADO_PERFIL[k]}"` : ''} autocomplete="off" ${extra}>
+          <input id="pf-${k}" class="campo${MAIUSC_PERFIL.has(k) ? ' maiusc' : ''}" type="${tipo}"${modo ? ` inputmode="${modo}"` : ''}${marcador ? ` placeholder="${esc(marcador)}"` : ''} value="${esc(estado[k] || '')}" data-pf="${k}"${TECLADO_PERFIL[k] ? ` data-teclado="${TECLADO_PERFIL[k]}"` : ''}${obrig ? ' data-obrig' : ''} autocomplete="off" ${extra}>
         </div>`;
   }
 
   function desenhar() {
-    raiz.innerHTML = moldura('ajustes/perfil', `<main class="conteudo form">
+    raiz.innerHTML = moldura('Perfil da empresa', `<main class="conteudo form">
         ${aviso(avisoTexto)}
         ${['nome', 'cnpj', 'responsavel', 'telefone', 'whatsapp', 'email'].map((k) => campoPerfil(k)).join('')}
         <h2 class="secao">Endereço <span class="opc">(opcional)</span></h2>
@@ -300,7 +311,7 @@ export function telaAjustesPerfil({ raiz }) {
 
   desenhar();
   carregarImagens();
-  return { pai: 'os', alterado: () => fotoPerfil() !== inicial };
+  return { pai: 'ajustes', alterado: () => fotoPerfil() !== inicial };
 }
 
 export function telaProcedimento({ id, busca, raiz }) {
@@ -332,7 +343,7 @@ export function telaProcedimento({ id, busca, raiz }) {
       ${cabecalho(novo ? 'Novo procedimento' : 'Editar procedimento', { tituloH1: true })}
       <main class="conteudo form">
         <div class="grupo"><label for="nome-p" class="rot">Nome</label>
-          <input id="nome-p" class="campo maiusc" type="text" value="${esc(estado.Nome)}" placeholder="Ex.: TROCA DA BORRACHA DA PORTA" autocomplete="off"></div>
+          <input id="nome-p" class="campo maiusc" type="text" value="${esc(estado.Nome)}" placeholder="Nome" autocomplete="off" data-obrig></div>
         <div class="grupo"><span class="rot">Onde aparece</span>
           <div class="campo-travado">${icone.cadeado()}${esc(estado.geral ? 'Geral' : estado.Tipo)}</div>
         </div>
@@ -416,14 +427,14 @@ export function telaTipo({ id, busca, raiz }) {
   const original = novo ? null : dados.tipoAtivo(decodeURIComponent(id));
   if (!novo && !original) {
     raiz.innerHTML = `<div class="tela">${cabecalho('Editar tipo de equipamento')}<main class="conteudo"><p class="vazio">Tipo não encontrado.</p></main></div>`;
-    return { pai: 'ajustes' };
+    return { pai: 'ajustes/tipos' };
   }
   const doCadastro = novo && busca && busca.get('voltar') === 'equipamento';
-  const pai = doCadastro ? rotaDoRascunho() : 'ajustes';
+  const pai = doCadastro ? rotaDoRascunho() : 'ajustes/tipos';
   const procsDoTipo = novo ? [] : dados.procedimentosDoTipo(original.Nome);
   const qtd = novo ? 0 : (dados.infoTipo(original.Nome).tem ? 1 : 0);
   const estado = novo
-    ? { nome: '', cert: true, texto: maiusculas(TEXTO_MODELO_PADRAO) }
+    ? { nome: '', cert: false, texto: maiusculas(TEXTO_MODELO_PADRAO) }
     : {
       // Com equipamentos o nome fica travado e não muda (nem para caixa alta).
       nome: qtd ? original.Nome : maiusculas(original.Nome),
@@ -450,7 +461,7 @@ export function telaTipo({ id, busca, raiz }) {
           <div class="campo-travado">${icone.cadeado()}${esc(estado.nome)}</div>
         </div>` : `<div class="grupo">
           <label for="nome" class="rot">Nome do tipo</label>
-          <input id="nome" class="campo maiusc" type="text" placeholder="Ex.: SELADORA" value="${esc(estado.nome)}" autocomplete="off">
+          <input id="nome" class="campo maiusc" type="text" placeholder="Nome do tipo" value="${esc(estado.nome)}" autocomplete="off" data-obrig>
         </div>`}
         <div class="grupo">
           <button type="button" class="cartao linha-switch" role="switch" aria-checked="${estado.cert}" data-cert>
@@ -460,7 +471,7 @@ export function telaTipo({ id, busca, raiz }) {
         </div>
         ${estado.cert ? `<div class="grupo">
           <label for="texto-modelo" class="rot">Texto modelo do certificado</label>
-          <textarea id="texto-modelo" class="campo-texto maiusc" rows="5">${esc(estado.texto)}</textarea>
+          <textarea id="texto-modelo" class="campo-texto maiusc" rows="5" data-obrig>${esc(estado.texto)}</textarea>
           <div class="linha-inserir">
             <span class="dica">Inserir:</span>
             ${CAMPOS_MODELO.map((c) => `<button type="button" class="chip-inserir" data-inserir="${esc(maiusculas(c))}">[${esc(maiusculas(c))}]</button>`).join('')}
@@ -541,7 +552,7 @@ export function telaTipo({ id, busca, raiz }) {
       return;
     }
     avisarNaProxima(novo ? 'Tipo ' + nome + ' cadastrado.' : 'Alterações salvas.');
-    ir('ajustes', { substituir: true });
+    ir('ajustes/tipos', { substituir: true });
   }
 
   function confirmarExclusao() {
@@ -556,7 +567,7 @@ export function telaTipo({ id, busca, raiz }) {
       const ok = await tentar(() => executar('excluirTipo', { nome: original.Nome }));
       if (ok) {
         avisarNaProxima('Tipo ' + original.Nome + ' excluído. Para desfazer, use a lixeira dos tipos.');
-        ir('ajustes', { substituir: true });
+        ir('ajustes/tipos', { substituir: true });
       }
     });
   }
@@ -594,7 +605,7 @@ export function telaTiposExcluidos({ raiz }) {
     }));
   }
   desenhar();
-  return { pai: 'ajustes' };
+  return { pai: 'ajustes/tipos' };
 }
 
 /** Lixeira de um grupo de procedimentos (?tipo=Nome; sem tipo, os gerais). */

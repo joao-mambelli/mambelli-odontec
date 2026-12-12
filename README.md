@@ -13,7 +13,7 @@ Feito como atividade extensionista da disciplina **Projeto de Extensão I** do c
 - **Validade e garantia**: concluir uma OS preventiva ou corretiva renova a validade do equipamento; a lista mostra o que está na validade, vencendo ou vencido.
 - **Cadastros**: clientes (endereço pelo CEP, WhatsApp, formas de pagamento), equipamentos (tipo, marca, modelo, nº de série ou patrimônio, tensão, fabricação) e, em Ajustes, tipos de equipamento, catálogo de procedimentos e o perfil da empresa (logo e assinatura).
 - **Lixeiras**: excluir nunca apaga; clientes, equipamentos, OS, tipos e procedimentos podem ser restaurados.
-- **Estatísticas do ano**: OS concluídas, faturado, a receber, serviços por tipo e procedimentos mais feitos.
+- **Estatísticas do ano**: OS concluídas, faturado, a receber (por mês, em laranja no gráfico), serviços por tipo e procedimentos mais feitos. Tocar num mês do gráfico abre a janela do mês (lista das OS ou os valores e o que falta receber).
 - **Funciona sem internet**: o Firestore guarda uma cópia no aparelho; o que for gravado offline sobe quando a conexão volta.
 - **Feito para um usuário idoso no celular**: teclado numérico próprio para valores e telefones, botões grandes, confirmação nas ações importantes e o "Carregando" sempre visível.
 
@@ -48,7 +48,7 @@ Celular (PWA no GitHub Pages)
 | `os/{número}` | A OS com os equipamentos e procedimentos dentro; `os/{número}/compartilhamentos` guarda as fotos dos envios |
 | `tipos`, `procedimentos` | Tipos de equipamento (gera certificado, validade e garantia padrão, texto modelo) e o catálogo de procedimentos |
 | `modelos`, `imagens/{hash}` | Modelos dos certificados e as versões das imagens (logo, assinatura, artes) |
-| `estatisticas/{ano}` | Resumo do ano, somado a cada OS concluída, paga, reaberta ou excluída |
+| `estatisticas/{ano}` | Resumo do ano, somado a cada OS concluída, paga, reaberta ou excluída (inclui `aReceberMes`, desde a versão 107) |
 
 ## Estrutura
 
@@ -68,7 +68,7 @@ Celular (PWA no GitHub Pages)
 | `js/vendor/` | Firebase (empacotado com esbuild), pdfmake e pdf.js |
 | `firestore.rules`, `firestore.indexes.json` | Regras de segurança e índices compostos |
 | `testes/` | Testes das regras puras, do modelo, dos PDFs, do teclado e do Firestore (no emulador) |
-| `ferramentas/` | Empacotar o Firebase, gerar os índices, semear o emulador e a carga inicial |
+| `ferramentas/` | Empacotar o Firebase, gerar os índices, semear o emulador, a carga inicial e `atualizar-estatisticas.mjs` (recalcula o a receber por mês a partir das OS; `--emulador` ou a pasta de segredos, e `--gravar`) |
 | `backend/` | Versão antiga (Google Apps Script + Google Sheets), substituída pelo Firebase na versão 94; mantida só como histórico |
 
 ## Rodar no computador

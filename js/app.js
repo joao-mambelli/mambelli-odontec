@@ -19,7 +19,7 @@ import { telaCliente, telaEquipamentosExcluidos } from './telas/cliente.js';
 import { telaFormCliente } from './telas/form-cliente.js';
 import { telaEstatisticas, zerarEstatisticas } from './telas/estatisticas.js';
 import {
-  telaAjustes, telaAjustesProcedimentos, telaAjustesPerfil, telaTipo, telaProcedimento,
+  telaAjustes, telaAjustesTipos, telaAjustesProcedimentos, telaAjustesPerfil, telaTipo, telaProcedimento,
   telaTiposExcluidos, telaProcedimentosExcluidos,
 } from './telas/ajustes.js';
 import { telaOrdens, telaOSExcluidas, zerarOrdens } from './telas/os-lista.js';
@@ -48,6 +48,7 @@ const ROTAS = [
   [/^os\/(\w+)\/editar$/, telaEditarOS],
   [/^os\/(\w+)\/historico\/(via|certificados)$/, telaHistorico],
   [/^ajustes$/, telaAjustes],
+  [/^ajustes\/tipos$/, telaAjustesTipos],
   [/^ajustes\/procedimentos$/, telaAjustesProcedimentos],
   [/^ajustes\/perfil$/, telaAjustesPerfil],
   [/^ajustes\/tipos\/excluidos$/, telaTiposExcluidos],
@@ -68,12 +69,9 @@ function rotaAtual() {
 }
 
 // ---------- Telas principais (as da barra de baixo) ----------
-// Ordem da barra. Ajustes inclui as suas abas de cima.
+// Ordem da barra. As seções dos Ajustes (tipos, procedimentos, perfil) são telas internas, com a seta de voltar.
 const ABAS = ['os', 'clientes', 'estatisticas', 'ajustes'];
-function indiceAba(caminho) {
-  if (/^ajustes(\/(procedimentos|perfil))?$/.test(caminho)) return 3;
-  return ABAS.indexOf(caminho);
-}
+const indiceAba = (caminho) => ABAS.indexOf(caminho);
 /** Animação entre duas telas principais diferentes: 'aba-dir' (vai para a direita da barra) ou 'aba-esq'. */
 function animacaoAbas(de, para) {
   const a = indiceAba(de);
@@ -117,7 +115,9 @@ function irParaAba(indice, deslocamento = 0) {
 function zerarAba(indice) {
   ZERAR[indice]();
   memoriaAbas.delete(indice);
-  ir(ABAS[indice], { substituir: true, animacao: null });
+  // Troca a entrada atual (sem procurar a mesma tela mais atrás no histórico: voltar até ela animaria a
+  // troca e devolveria a rolagem antiga).
+  ir(ABAS[indice], { substituir: true, animacao: null, voltarAtras: false });
 }
 
 /** Desenha a tela da rota em el (sem mexer no histórico). Devolve o resultado da tela, ou null. */
@@ -137,21 +137,21 @@ function aplicarRolagem(tela, tops) {
  * Vai para outra tela. substituir: troca a tela atual no histórico (depois de salvar, por exemplo).
  * animacao: 'avanca' (padrão ao abrir), 'volta' ou null (sem animação, padrão ao substituir).
  */
-export function ir(rota, { substituir = false, animacao, deslocamento = 0, memoria = null } = {}) {
+export function ir(rota, { substituir = false, animacao, deslocamento = 0, memoria = null, voltarAtras = true } = {}) {
   // Com popup aberto, fecha-o e espera o histórico desfazer a entrada dele antes de trocar de tela.
   sairSemPerguntar();
   fecharPopups();
   let esperou = false;
   depoisDosPopups(() => { esperou = true; });
   if (!esperou) {
-    depoisDosPopups(() => ir(rota, { substituir, animacao, deslocamento, memoria }));
+    depoisDosPopups(() => ir(rota, { substituir, animacao, deslocamento, memoria, voltarAtras }));
     return;
   }
   const url = '#/' + rota;
   // Trocar a tela atual por uma que já está atrás no histórico (salvar uma edição, excluir): volta até
   // ela. Se trocasse, o histórico ficaria com a mesma tela duas vezes seguidas e o "voltar" pediria dois
   // gestos para sair dela.
-  if (substituir) {
+  if (substituir && voltarAtras) {
     for (let k = posAtual - 1; k >= 0 && hashesPorPos.has(k); k--) {
       if (hashesPorPos.get(k) === url) {
         guardarRolagem();
@@ -365,13 +365,6 @@ export async function desenhar({ animacao = null, restaurar = false, deslocament
       // Telas de edição: voltar com alterações não salvas pergunta antes (ui.js).
       protegerTela(resultado.alterado, () => voltar(resultado.pai || 'os'));
       faixaSemInternet();
-      // Com fonte grande as abas de Ajustes rolam para o lado: mostra a aba atual.
-      const abaSel = el.querySelector('.aba-topo.sel');
-      if (abaSel) {
-        const faixa = abaSel.parentElement;
-        const passou = abaSel.getBoundingClientRect().right - faixa.getBoundingClientRect().right;
-        if (passou > 0) faixa.scrollLeft += passou + 16;
-      }
       const titulo = el.querySelector('h1');
       document.title = (titulo ? titulo.textContent.trim() + ' · ' : '') + 'Mambelli Odontec';
       return;
@@ -504,12 +497,13 @@ document.addEventListener('click', (e) => {
     // Barra de baixo: outra aba abre como estava; a aba atual volta ao começo.
     if (link.matches('.aba')) {
       const destino = indiceAba(rota);
-      if (destino === indiceAba(rotaAtual().caminho)) zerarAba(destino);
-      else irParaAba(destino);
+      const trocar = () => (destino === indiceAba(rotaAtual().caminho) ? zerarAba(destino) : irParaAba(destino));
+      // Com alterações não salvas, trocar de aba pergunta antes.
+      if (temAlteracoes()) perguntarDescarte(trocar);
+      else trocar();
       return;
     }
-    const aba = link.matches('.aba-topo');
-    if (rota !== rotaAtual().caminho || link.hasAttribute('data-forcar')) ir(rota, aba ? { animacao: null } : {});
+    if (rota !== rotaAtual().caminho || link.hasAttribute('data-forcar')) ir(rota);
   }
 });
 window.addEventListener('popstate', aoVoltarOuAvancar);
@@ -745,6 +739,8 @@ document.addEventListener('contextmenu', (e) => {
     const t = e.touches[0];
     if (t.clientX < BORDA || t.clientX > window.innerWidth - BORDA) return;
     if (e.target.closest('input, textarea, select, .barra') || rolaDeLado(e.target)) return;
+    // Com alterações não salvas (Perfil), deslizar não troca de tela: as abas perguntam antes de sair.
+    if (temAlteracoes()) return;
     tela = raiz().querySelector(':scope > .tela');
     if (!tela) return;
     barra = tela.querySelector('.barra');

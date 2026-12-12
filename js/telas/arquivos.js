@@ -309,7 +309,8 @@ function tituloVisualizador(v, itemId) {
 }
 
 /**
- * Abre o PDF numa tela por cima do app, sem baixar nem imprimir: só o compartilhar (do documento inteiro).
+ * Abre o PDF numa tela por cima do app, só para ver (sem baixar, imprimir nem compartilhar: o compartilhar
+ * fica nos botões da tela).
  * Na via, mostra a OS; nos certificados, só o do equipamento tocado.
  */
 async function abrir(v, itemId, redesenhar) {
@@ -338,7 +339,7 @@ async function abrir(v, itemId, redesenhar) {
   tela.innerHTML = `<header class="vis-cab">
       <button type="button" class="btn-voltar" data-fechar aria-label="Fechar">${icone.voltar()}</button>
       <div class="vis-titulos"><span class="vis-titulo">${esc(titulo)}</span><span class="vis-sub">${esc(versao)}</span></div>
-      <button type="button" class="btn-voltar" data-comp aria-label="Compartilhar">${icone.compartilhar()}</button>
+      <span aria-hidden="true"></span>
     </header>
     <div class="vis-paginas"><div class="vis-carregando" aria-hidden="true"></div></div>`;
   const anterior = document.activeElement;
@@ -355,7 +356,6 @@ async function abrir(v, itemId, redesenhar) {
   soltar = registrarPopup(fechar);
   window.addEventListener('hashchange', fechar);
   tela.querySelector('[data-fechar]').addEventListener('click', fechar);
-  tela.querySelector('[data-comp]').addEventListener('click', () => compartilhar(v, redesenhar && (() => { fechar(); redesenhar(); })));
   tela.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
   document.getElementById('app').appendChild(tela);
   tela.querySelector('[data-fechar]').focus({ preventScroll: true });
@@ -386,7 +386,7 @@ async function abrir(v, itemId, redesenhar) {
     }
   } catch (erro) {
     console.error('Visualizador', erro);
-    if (tela.isConnected) area.innerHTML = '<p class="vazio">Não foi possível mostrar o PDF. Use Compartilhar para abrir em outro app.</p>';
+    if (tela.isConnected) area.innerHTML = '<p class="vazio">Não foi possível mostrar o PDF. Use o botão Compartilhar da tela para abrir em outro app.</p>';
   }
 }
 
