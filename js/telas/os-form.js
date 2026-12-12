@@ -696,11 +696,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       const m = !cad.desmarcados.has(k);
       b.classList.toggle('marcada', m);
       b.setAttribute('aria-checked', String(m));
-      // Desmarcar todas desmarca a principal.
-      if (oferta && oferta.campos.every(([c]) => cad.desmarcados.has(c))) {
-        cad.marcado = false;
-        aplicarMarca();
-      }
+      // Desmarcar todas não desmarca a principal: o procedimento ainda pode ser cadastrado só com o nome.
     }));
   }
 

@@ -4,7 +4,7 @@
  */
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 110;
+export const VERSAO_APP = 111;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -235,9 +235,64 @@ export function esconderCarregando() {
 // conta própria (botão, toque fora), a entrada extra é desfeita com history.back().
 
 const popups = [];
-let voltasPendentes = 0;
+let voltasPendentes = 0; // voltas (e avanços) do próprio app ainda sem o popstate
+let aoTerminarVolta = []; // o que fazer quando cada uma delas terminar (na ordem)
 let desfazendoVolta = false;
 let depoisDasVoltas = [];
+
+// ---------- Entradas novas no histórico só com toque ----------
+// O Chrome marca como "pular no voltar" as entradas de um documento que criou outra entrada (pushState) sem
+// um toque ou tecla do usuário desde a última entrada criada. Como o app é um documento só, todas as telas
+// ficam marcadas e o "voltar" do Android fecha o app (v111: voltar de "Adicionar equipamento na OS" e o
+// "voltar" na pergunta "Descartar alterações?"). Por isso, sem toque desde a última entrada nova, o app não
+// cria entrada: avança para a entrada que já está à frente (a que acabou de sair com o voltar) e a reescreve.
+
+let ativacao = false;
+const ATIVAM = ['keydown', 'mousedown', 'pointerdown', 'pointerup', 'touchend'];
+ATIVAM.forEach((ev) => window.addEventListener(ev, (e) => {
+  if (e.isTrusted && e.key !== 'Escape') ativacao = true;
+}, true));
+
+/** Chamado depois de cada pushState: o toque que permitia a entrada nova foi usado. */
+export function entradaCriada() {
+  ativacao = false;
+}
+
+/** Há uma entrada deste mesmo documento logo à frente no histórico? (Navigation API) */
+function frenteReaproveitavel() {
+  const n = window.navigation;
+  if (!n || !n.currentEntry || !n.canGoForward || typeof n.entries !== 'function') return false;
+  const prox = n.entries()[n.currentEntry.index + 1];
+  return !!(prox && prox.sameDocument);
+}
+
+/**
+ * Põe uma entrada nova (estado, url) logo depois da atual. Com toque, pushState; sem toque, avança para a
+ * entrada da frente e a troca por esta (replaceState), sem criar entrada nenhuma. Sem toque e sem entrada à
+ * frente, cria do mesmo jeito (não há outra saída).
+ */
+function empilharEntrada(estado, url) {
+  if (!ativacao && frenteReaproveitavel()) {
+    voltasPendentes += 1;
+    const titulo = document.title;
+    aoTerminarVolta.push(() => {
+      history.replaceState(estado, '', url);
+      // A entrada reaproveitada guarda o título da outra tela: reaplica o desta.
+      document.title = titulo + ' ';
+      document.title = titulo;
+    });
+    history.forward();
+    return;
+  }
+  history.pushState(estado, '', url);
+  entradaCriada();
+}
+
+// O avanço para reaproveitar uma entrada de outra tela dispara um hashchange que já não vale (o endereço
+// voltou ao da tela atual com o replaceState): ele não chega às folhas, que fechariam com ele.
+window.addEventListener('hashchange', (e) => {
+  if (e.newURL !== location.href) e.stopImmediatePropagation();
+}, true);
 
 /**
  * Registra um popup aberto. fechar: fecha o popup. Devolve soltar(), para chamar ao fechar.
@@ -251,7 +306,7 @@ export function registrarPopup(fechar, aoVoltar = null) {
   // o Chrome voltar uma entrada a mais (a volta é contada a partir da entrada de antes do pushState).
   const empurrar = () => {
     if (reg.solto) return;
-    history.pushState({ ...(history.state || {}), popup: true }, '', location.href);
+    empilharEntrada({ ...(history.state || {}), popup: true }, location.href);
     reg.empurrado = true;
   };
   if (voltasPendentes) depoisDasVoltas.push(empurrar);
@@ -265,6 +320,7 @@ export function registrarPopup(fechar, aoVoltar = null) {
     // history.state só muda quando a volta termina: com voltas pendentes ele ainda é o de antes.
     if (voltasPendentes || (history.state && history.state.popup)) {
       voltasPendentes += 1;
+      aoTerminarVolta.push(null);
       history.back();
     }
   };
@@ -289,6 +345,8 @@ export function tratarVoltaPopup() {
   agendarProtecao();
   if (voltasPendentes > 0) {
     voltasPendentes -= 1;
+    const fim = aoTerminarVolta.shift();
+    if (fim) fim();
     if (!voltasPendentes) {
       const fila = depoisDasVoltas;
       depoisDasVoltas = [];

@@ -5,7 +5,7 @@ import * as dados from './dados.js';
 import { aoErroTardio, definirEmbrulho } from './acoes.js';
 import { db, entrar, sair, aoMudarUsuario } from './banco.js';
 import {
-  esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar,
+  esc, ICONE_CARREGANDO, mostrarErro, fecharPopups, depoisDosPopups, tratarVoltaPopup, protegerTela, temAlteracoes, perguntarDescarte, sairSemPerguntar, entradaCriada,
   escurecerBarraStatus, definirBarraSemInternet, mostrarCarregando, esconderCarregando,
 } from './ui.js';
 import { mascaraReais, soDigitos, posicaoCursor } from './regras.js';
@@ -170,6 +170,7 @@ export function ir(rota, { substituir = false, animacao, deslocamento = 0, memor
   } else {
     posAtual += 1;
     history.pushState({ app: true, pos: posAtual, semAnim: !anim }, '', url);
+    entradaCriada();
     for (const k of [...rolagens.keys()]) if (k >= posAtual) rolagens.delete(k);
     for (const k of [...hashesPorPos.keys()]) if (k > posAtual) hashesPorPos.delete(k);
     hashesPorPos.set(posAtual, url);
