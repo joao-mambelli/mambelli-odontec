@@ -220,3 +220,21 @@ test('voltarCampos: texto já preenchido volta a ter as etiquetas (Customizar)',
   assert.equal(r.voltarCampos('LAUDO DA AUTOCLAVE', { Tipo: 'Autoclave', Modelo: 'L' }), 'LAUDO DA [tipo]');
   assert.equal(r.voltarCampos('X', null), 'X');
 });
+
+test('barra de notificações: cor base coberta pelos fundos escuros', () => {
+  const escuro = '#16201C';
+  // Sem nada por cima, fica a cor base.
+  assert.equal(r.corSobreposta('#D1EDE9'), '#D1EDE9');
+  assert.equal(r.corSobreposta('#F4F5F3', []), '#F4F5F3');
+  // "Carregando" (0,55) sobre o cabeçalho e sobre a faixa sem internet: os valores que o app já usava.
+  assert.equal(r.corSobreposta('#D1EDE9', [[escuro, 0.55]]), '#6A7C78');
+  assert.equal(r.corSobreposta('#FDF1E0', [[escuro, 0.55]]), '#7E7E74');
+  // Folha (0,45) sobre o cabeçalho; e o "Carregando" por cima da folha escurece mais.
+  const folha = r.corSobreposta('#D1EDE9', [[escuro, 0.45]]);
+  assert.equal(folha, '#7D918D');
+  const folhaECarregando = r.corSobreposta('#D1EDE9', [[escuro, 0.45], [escuro, 0.55]]);
+  assert.ok(parseInt(folhaECarregando.slice(1, 3), 16) < parseInt(folha.slice(1, 3), 16));
+  // Opacidade zero não muda nada; fora de 0 a 1 é limitada.
+  assert.equal(r.corSobreposta('#FFFFFF', [[escuro, 0]]), '#FFFFFF');
+  assert.equal(r.corSobreposta('#FFFFFF', [[escuro, 2]]), escuro);
+});

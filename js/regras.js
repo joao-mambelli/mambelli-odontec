@@ -490,3 +490,21 @@ export function telefoneInternacional(s) {
   return d.startsWith('55') && d.length >= 12 ? d : '55' + d;
 }
 
+
+// ---------- Cor da barra de notificações ----------
+
+/**
+ * Cor que a barra de notificações do Android deve ter: a cor base (o que fica no topo da tela) coberta,
+ * na ordem, pelas camadas semitransparentes abertas por cima. camadas: [[corHex, opacidade], ...].
+ * Devolve '#RRGGBB' (maiúsculas).
+ */
+export function corSobreposta(base, camadas = []) {
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(String(hex).slice(i, i + 2), 16));
+  let cor = rgb(base);
+  for (const [hex, opacidade] of camadas) {
+    const a = Math.max(0, Math.min(1, Number(opacidade) || 0));
+    const c = rgb(hex);
+    cor = cor.map((v, i) => v * (1 - a) + c[i] * a);
+  }
+  return '#' + cor.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+}

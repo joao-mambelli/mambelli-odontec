@@ -2,9 +2,10 @@
  * Peças de tela reutilizadas: escape de HTML, ícones, cabeçalhos, barra inferior,
  * botões de escolha, folhas de confirmação e a camada de carregamento.
  */
+import { corSobreposta } from './regras.js';
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 113;
+export const VERSAO_APP = 114;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -151,36 +152,73 @@ function pararDeVigiar() {
 }
 
 // ---------- Barra de status do Android (theme-color) ----------
-// A barra de notificações usa a cor do theme-color (a do cabeçalho). Quando um fundo escuro cobre a tela,
-// ela recebe a mesma cor que o cabeçalho tem por baixo desse fundo, para escurecer junto.
-// Sem internet, a barra usa a cor da faixa de aviso (#FDF1E0) e escurece a partir dela (#7E7E74 com o "Carregando").
-const COR_CABECALHO = [0xD1, 0xED, 0xE9];
-const COR_SEM_INTERNET = [0xFD, 0xF1, 0xE0];
-const COR_ESCURO = [22, 32, 28]; // mesma cor de --fundo-carregando
-const OPACIDADE_ESCURO = 0.55;
+// A barra de notificações usa a cor do theme-color, que acompanha o que está no topo da tela:
+// - o cabeçalho (#D1EDE9); sem internet, a faixa de aviso (#FDF1E0);
+// - nas telas sem cabeçalho (entrar, falha ao carregar), o fundo da tela (#F4F5F3);
+// - no visualizador de PDF, o cabeçalho branco dele.
+// Cada fundo escuro aberto por cima (filtros, folhas e janelas, puxar para recarregar, "Carregando")
+// escurece a barra na mesma medida que escurece a tela. A cor é recalculada sempre que um desses
+// elementos entra, sai ou abre/fecha (vigia abaixo), então qualquer folha nova já escurece a barra.
+const COR_CABECALHO = '#D1EDE9';
+const COR_SEM_INTERNET = '#FDF1E0';
+const COR_FUNDO_TELA = '#F4F5F3'; // --fundo
+const COR_VISUALIZADOR = '#FFFFFF'; // .vis-cab
+const COR_ESCURO = '#16201C'; // rgb(22, 32, 28), a dos fundos escuros do CSS
+// Opacidade de cada fundo escuro (a mesma do CSS), na ordem em que se empilham (z-index).
+const OPACIDADE_FILTROS = 0.35; // .filtros-fundo.aberto
+const OPACIDADE_FOLHA = 0.45; // .folha-fundo.aberta (folhas e a janela das estatísticas)
+const OPACIDADE_CARREGANDO = 0.55; // --fundo-carregando (puxar para recarregar e "Carregando")
 let corBarraAtual = '';
-let corBase = COR_CABECALHO;
-let fracaoAtual = 0;
+let semInternet = false;
+let fracaoPuxar = 0;
 
 /** Com a faixa de sem internet na tela, a barra de notificações acompanha a cor dela. */
 export function definirBarraSemInternet(sem) {
-  corBase = sem ? COR_SEM_INTERNET : COR_CABECALHO;
-  escurecerBarraStatus(fracaoAtual);
+  semInternet = !!sem;
+  atualizarBarraStatus();
 }
 
-/** fracao: 0 (cor normal) a 1 (igual ao fundo do "Carregando"). */
+/** Puxar para recarregar: fracao de 0 (cor normal) a 1 (igual ao fundo do "Carregando"). */
 export function escurecerBarraStatus(fracao) {
-  fracaoAtual = Math.max(0, Math.min(1, Number(fracao) || 0));
-  const a = fracaoAtual * OPACIDADE_ESCURO;
-  const cor = '#' + corBase.map((c, i) => Math.round(c * (1 - a) + COR_ESCURO[i] * a).toString(16).padStart(2, '0')).join('').toUpperCase();
+  fracaoPuxar = Math.max(0, Math.min(1, Number(fracao) || 0));
+  atualizarBarraStatus();
+}
+
+/** Calcula a cor da barra a partir do que está aberto na tela e aplica no theme-color. */
+export function atualizarBarraStatus() {
+  if (typeof document === 'undefined') return;
+  const telaAtual = document.querySelector('#tela > .tela:not(.tela-saindo)');
+  let base = semInternet ? COR_SEM_INTERNET
+    : telaAtual && telaAtual.classList.contains('tela-centro') ? COR_FUNDO_TELA : COR_CABECALHO;
+  let camadas = [];
+  if (document.querySelector('.filtros-fundo.aberto')) camadas.push([COR_ESCURO, OPACIDADE_FILTROS]);
+  // O visualizador cobre a tela inteira (inclusive a faixa e os filtros): a barra fica com o cabeçalho dele.
+  if (document.querySelector('.visualizador')) { base = COR_VISUALIZADOR; camadas = []; }
+  document.querySelectorAll('.folha-fundo.aberta').forEach(() => camadas.push([COR_ESCURO, OPACIDADE_FOLHA]));
+  if (carregando && carregando.isConnected) camadas.push([COR_ESCURO, OPACIDADE_CARREGANDO]);
+  else if (fracaoPuxar) camadas.push([COR_ESCURO, OPACIDADE_CARREGANDO * fracaoPuxar]);
+  const cor = corSobreposta(base, camadas);
   if (cor === corBarraAtual) return;
   corBarraAtual = cor;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', cor);
 }
 
+// Vigia: folhas, filtros, janelas e o visualizador entram em #app; as telas, em #tela; o "Carregando", no body.
+// A classe de abrir/fechar (aberta, aberto, tela-saindo) muda nesses próprios elementos.
+if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  const vigiaBarra = new MutationObserver(atualizarBarraStatus);
+  const iniciarVigiaBarra = () => {
+    const app = document.getElementById('app'); // #tela fica dentro dele
+    if (app) vigiaBarra.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    vigiaBarra.observe(document.body, { childList: true });
+    atualizarBarraStatus();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarVigiaBarra);
+  else iniciarVigiaBarra();
+}
+
 export function mostrarCarregando() {
-  escurecerBarraStatus(1);
   if (!carregando) {
     carregando = document.createElement('div');
     carregando.className = 'carregando';
@@ -196,6 +234,7 @@ export function mostrarCarregando() {
   }
   if (!carregando.isConnected) {
     document.body.appendChild(carregando);
+    atualizarBarraStatus();
     // Com o CloseWatcher (Chrome do Android), o voltar nem chega ao histórico. Só onde ele não existe o
     // carregando ganha uma entrada própria no histórico, na mesma tela (como um popup), para o gesto de voltar
     // mostrar esta mesma tela. Com o CloseWatcher essa entrada sobrava depois do carregando e pedia
