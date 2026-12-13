@@ -454,7 +454,7 @@ export function maisOS(lista, { reler = false } = {}) {
 export const itensOS = (lista) => lista.itens.map(os).filter((o) => o && ativo(o));
 
 /**
- * Resumo do topo (abertas ou reabertas, não pagas, concluídas), contado no servidor com os mesmos filtros.
+ * Resumo do topo (abertas ou reabertas, concluídas, não pagas, pagas), contado no servidor com os mesmos filtros.
  * Sem internet, ou com filtro que só dá para fazer no aparelho, não há como contar: devolve null ("–").
  */
 export async function resumoOS(f) {
@@ -478,12 +478,14 @@ export async function resumoOS(f) {
   };
   const situacoes = ['Aberta', 'Reaberta', 'Concluída'];
   try {
-    const [abertas, pendentes, concluidas] = await Promise.all([
+    const pagamentos = ['paga', 'pendente', 'semcobranca'];
+    const [abertas, pendentes, concluidas, pagas] = await Promise.all([
       contar(cruzar('Situacao', ['Aberta', 'Reaberta'], situacoes)),
-      contar(cruzar('pg', ['pendente'], ['paga', 'pendente', 'semcobranca'])),
+      contar(cruzar('pg', ['pendente'], pagamentos)),
       contar(cruzar('Situacao', ['Concluída'], situacoes)),
+      contar(cruzar('pg', ['paga'], pagamentos)),
     ]);
-    return { abertas, pendentes, concluidas };
+    return { abertas, pendentes, concluidas, pagas };
   } catch (erro) {
     if (semAcesso(erro)) throw erro;
     console.error('Resumo das OS', erro);

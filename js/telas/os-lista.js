@@ -88,11 +88,13 @@ export function telaOrdens({ raiz }) {
   let espera = null;
 
   // O resumo conta, no servidor, só as OS que passam pela busca e pelos filtros ("–" sem internet).
+  // Quadrado 2×2: na linha de cima a situação, na de baixo o pagamento.
   function resumoHtml(r) {
     const n = (k) => (r ? r[k] : '–');
     return `<div class="resumo-item r-aberta"><span class="n">${n('abertas')}</span><span class="r">Abertas</span></div>
+        <div class="resumo-item r-concluida"><span class="n">${n('concluidas')}</span><span class="r">Concluídas</span></div>
         <div class="resumo-item r-naopaga"><span class="n">${n('pendentes')}</span><span class="r">Não pagas</span></div>
-        <div class="resumo-item r-concluida"><span class="n">${n('concluidas')}</span><span class="r">Concluídas</span></div>`;
+        <div class="resumo-item r-paga"><span class="n">${n('pagas')}</span><span class="r">Pagas</span></div>`;
   }
 
   function itensHtml() {

@@ -161,7 +161,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 .st-neutro { background: var(--divisa); color: #3D4642; }
 
 /* ---------- Resumo e busca (Equipamentos) ---------- */
-.resumo { padding: 4px 20px 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.resumo { padding: 4px 20px 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .resumo-item { border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .resumo-item .n { font-size: 1.375rem; font-weight: 700; }
 .resumo-item .r { font-size: 0.75rem; font-weight: 600; }
@@ -735,8 +735,10 @@ body { overflow-wrap: break-word; hyphens: auto; }
 .cab-botoes { flex-shrink: 0; }
 .titulo-grande { font-size: min(1.5rem, 34px); overflow-wrap: break-word; }
 .titulo-medio { font-size: min(1.375rem, 30px); overflow-wrap: break-word; }
-/* Quadros de resumo: 3 por linha no tamanho normal (mesmo em telas de 360px); com fonte grande passam para 2 ou 1. */
-.resumo, .numeros { grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr)); }
+/* Quadros de números: 3 por linha no tamanho normal (mesmo em telas de 360px); com fonte grande passam para 2 ou 1. */
+.numeros { grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr)); }
+/* Resumo da lista de OS: sempre 2 por linha (quadrado 2×2). */
+.resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Abas de Ajustes: com fonte grande, a faixa rola para o lado. */
 .secao-cab { flex-wrap: wrap; gap: 8px; }
 /* Título da seção (nome do tipo, "Equipamentos"…) quebra em linhas e os botões ficam à direita.
@@ -786,7 +788,7 @@ body { overflow-wrap: break-word; hyphens: auto; }
 .resumo-item .n { transition: transform var(--t2) ease, max-height var(--t2) ease; }
 .resumo-item .r { transition: max-height var(--t2) ease, opacity var(--t1) ease var(--t2); }
 /* Compactando */
-.resumo.compacto { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 0; padding-bottom: 8px; }
+.resumo.compacto { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 0; padding-bottom: 8px; }
 .resumo.compacto .resumo-item { padding: 0 10px; transition: padding var(--t2) ease var(--t1); }
 /* O número desliza para o centro e diminui (até 16px). --dx, --dy e --esc são calculados pelo JS.
    max-height 28px (não 0): o quadro compacto tem 28px de conteúdo. */
@@ -977,6 +979,7 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .r-aberta { background: #FDF1E0; border: 1.5px solid #9A4A06; } .r-aberta .n { color: #9A4A06; } .r-aberta .r { color: #7F3D05; }
 .r-naopaga { background: #FDECEA; border: 1.5px solid #A3261B; } .r-naopaga .n { color: #A3261B; } .r-naopaga .r { color: #8A1F16; }
 .r-concluida { background: #E6EEF8; border: 1.5px solid #3B78C4; } .r-concluida .n { color: #3B78C4; } .r-concluida .r { color: #1F4E8A; }
+.r-paga { background: #E6F4EC; border: 1.5px solid #2E8B57; } .r-paga .n { color: #1E6B40; } .r-paga .r { color: #1E6B40; }
 
 /* Filtros de situação e pagamento: pontinho com a cor. */
 .chip.chip-cor { display: inline-flex; align-items: center; gap: 7px; }

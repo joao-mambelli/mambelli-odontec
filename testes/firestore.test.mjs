@@ -204,9 +204,9 @@ test('listas: páginas, busca pelo começo da palavra e resumo contado no servid
   assert.deepEqual(dados.itensOS(lista).map((o) => o.ID), ['1952', '1951', '1950']);
   assert.equal(lista.fim, true);
   const resumo = await dados.resumoOS(lista.filtros);
-  assert.deepEqual(resumo, { abertas: 2, pendentes: 3, concluidas: 1 });
+  assert.deepEqual(resumo, { abertas: 2, pendentes: 3, concluidas: 1, pagas: 0 });
   const soConcluidas = await dados.resumoOS({ ...lista.filtros, situacao: ['Concluída'] });
-  assert.deepEqual(soConcluidas, { abertas: 0, pendentes: 1, concluidas: 1 });
+  assert.deepEqual(soConcluidas, { abertas: 0, pendentes: 1, concluidas: 1, pagas: 0 });
   const nada = dados.listaOS({ busca: 'xyz', situacao: [], pagamento: [], tipo: [], ano: [], mes: [] });
   await dados.maisOS(nada);
   assert.equal(nada.itens.length, 0);

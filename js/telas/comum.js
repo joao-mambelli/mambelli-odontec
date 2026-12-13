@@ -191,7 +191,7 @@ export function redesenharMantendo(raiz, desenhar) {
  *
  * Para animar até quando os quadros estavam empilhados (fonte grande), durante a animação eles
  * ficam com posição absoluta e o JS anima top/left/width/height entre o arranjo normal (medido
- * num clone invisível) e o compacto (3 colunas). Ao terminar de expandir, voltam ao grid normal.
+ * num clone invisível) e o compacto (todos numa linha). Ao terminar de expandir, voltam ao grid normal.
  *
  * A lista passa por baixo dos quadros e da busca; um espaçador no começo dela acompanha a altura deles.
  */
@@ -236,10 +236,11 @@ export function ligarResumoCompacto(raiz) {
     return { caixas, altura };
   }
 
-  // Arranjo compacto: 3 colunas, 20px de margem, 8px entre os quadros, 8px embaixo.
+  // Arranjo compacto: todos os quadros numa linha, 20px de margem, 8px entre os quadros, 8px embaixo.
   function arranjoCompacto() {
-    const largura = (resumo.clientWidth - 40 - 16) / 3;
-    const caixas = [0, 1, 2].map((i) => ({ top: 0, left: 20 + i * (largura + 8), width: largura, height: ALTURA_COMPACTO }));
+    const qtd = itens().length || 1;
+    const largura = (resumo.clientWidth - 40 - 8 * (qtd - 1)) / qtd;
+    const caixas = itens().map((_, i) => ({ top: 0, left: 20 + i * (largura + 8), width: largura, height: ALTURA_COMPACTO }));
     return { caixas, altura: ALTURA_COMPACTO + 8 };
   }
 
