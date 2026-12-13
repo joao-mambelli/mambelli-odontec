@@ -107,9 +107,72 @@ function guardarRolagem() {
 }
 
 /** Vai para uma tela principal como ela estava (rota, rolagem). deslocamento: arraste do dedo. */
-function irParaAba(indice, deslocamento = 0) {
+function irParaAba(indice, deslocamento = 0, opcoes = {}) {
   const m = memoriaAbas.get(indice);
-  ir(m ? m.rota : ABAS[indice], { deslocamento, memoria: m || { tops: [], compacto: false } });
+  ir(m ? m.rota : ABAS[indice], { deslocamento, memoria: m || { tops: [], compacto: false }, ...opcoes });
+}
+
+// ---------- O "voltar" nas telas principais ----------
+// Nas telas principais o "voltar" do Android passa por um vigia (CloseWatcher, que não precisa de toque) e o
+// próprio app troca a tela, correndo de lado na ordem da barra. Sem ele, o gesto de voltar (da esquerda para a
+// direita) mostraria a animação do Chrome de voltar para a esquerda, mesmo quando a tela de antes fica à direita.
+// Arrastar não conta como toque, e sem toque o app não cria entrada (ver ui.js): sem entrada à frente para
+// reaproveitar, a troca de aba arrastando substitui a entrada atual. Para o "voltar" ainda voltar à aba de
+// antes, as abas deixadas assim ficam numa pilha da entrada (pos → índices das abas).
+const abasArrastadas = new Map(); // pos → [índices das abas, da mais antiga à mais recente]
+let vigiaAbas = null;
+
+/** Troca de aba arrastando que substituiu a entrada atual: guarda a aba de antes (ou tira, se voltou a ela). */
+function guardarAbaArrastada(de, para) {
+  const pilha = abasArrastadas.get(posAtual) || [];
+  if (pilha[pilha.length - 1] === para) pilha.pop();
+  else pilha.push(de);
+  if (pilha.length) abasArrastadas.set(posAtual, pilha);
+  else abasArrastadas.delete(posAtual);
+}
+
+/** Há uma tela do app atrás da entrada atual no histórico? (sem ela, o "voltar" sai do app) */
+function temTelaAtras() {
+  const n = window.navigation;
+  if (n && n.currentEntry && typeof n.entries === 'function') {
+    const ant = n.entries()[n.currentEntry.index - 1];
+    return !!(ant && ant.sameDocument);
+  }
+  return hashesPorPos.has(posAtual - 1);
+}
+
+/**
+ * Liga o vigia numa tela principal que tem para onde voltar dentro do app (aba arrastada ou tela atrás no
+ * histórico), e o desliga fora disso. Sem nada atrás, o "voltar" fica com o Chrome e sai do app.
+ */
+function atualizarVigiaAbas() {
+  const pilha = abasArrastadas.get(posAtual);
+  const ligar = (pilha && pilha.length) || (indiceAba(rotaAtual().caminho) >= 0 && temTelaAtras());
+  if (!ligar) {
+    if (vigiaAbas) { vigiaAbas.destroy(); vigiaAbas = null; }
+    return;
+  }
+  if (vigiaAbas || typeof window.CloseWatcher !== 'function') return;
+  try {
+    vigiaAbas = new window.CloseWatcher();
+  } catch (e) {
+    return;
+  }
+  const vigia = vigiaAbas;
+  vigia.addEventListener('close', () => {
+    if (vigiaAbas !== vigia) return;
+    vigiaAbas = null;
+    const p = abasArrastadas.get(posAtual);
+    if (p && p.length) {
+      const anterior = p.pop();
+      if (!p.length) abasArrastadas.delete(posAtual);
+      irParaAba(anterior, 0, { substituir: true, voltarAtras: false });
+      return;
+    }
+    // Volta pelo histórico, pelo app: o popstate troca a tela com a animação de lado (ou a de voltar).
+    if (temTelaAtras()) history.back();
+    else atualizarVigiaAbas();
+  });
 }
 
 /** Tocar na aba em que já está: a tela volta ao começo (sem busca, filtros nem rolagem). */
@@ -171,27 +234,36 @@ export function ir(rota, { substituir = false, animacao, deslocamento = 0, memor
       posAtual += 1;
       for (const k of [...rolagens.keys()]) if (k >= posAtual) rolagens.delete(k);
       for (const k of [...hashesPorPos.keys()]) if (k > posAtual) hashesPorPos.delete(k);
+      for (const k of [...abasArrastadas.keys()]) if (k >= posAtual) abasArrastadas.delete(k);
       hashesPorPos.set(posAtual, url);
       semAnimAtual = !anim;
-      avancarReaproveitando({ app: true, pos: posAtual, semAnim: !anim }, url, () => desenhar({ animacao: anim, deslocamento, memoria }));
+      avancarReaproveitando({ app: true, pos: posAtual, semAnim: !anim }, url, () => { desenhar({ animacao: anim, deslocamento, memoria }); atualizarVigiaAbas(); });
       return;
     }
     substituir = true;
+    // Troca de aba sem entrada nova: a aba de antes fica guardada para o "voltar".
+    const de = indiceAba(rotaAtual().caminho);
+    const para = indiceAba(rota.split('?')[0]);
+    if (de >= 0 && para >= 0 && de !== para) guardarAbaArrastada(de, para);
   }
   if (substituir) {
     history.replaceState({ app: true, pos: posAtual, semAnim: !anim }, '', url);
     rolagens.delete(posAtual);
     hashesPorPos.set(posAtual, url);
+    // Trocada por uma tela que não é principal, a entrada deixa de ter abas para voltar.
+    if (indiceAba(rota.split('?')[0]) < 0) abasArrastadas.delete(posAtual);
   } else {
     posAtual += 1;
     history.pushState({ app: true, pos: posAtual, semAnim: !anim }, '', url);
     entradaCriada();
     for (const k of [...rolagens.keys()]) if (k >= posAtual) rolagens.delete(k);
     for (const k of [...hashesPorPos.keys()]) if (k > posAtual) hashesPorPos.delete(k);
+    for (const k of [...abasArrastadas.keys()]) if (k >= posAtual) abasArrastadas.delete(k);
     hashesPorPos.set(posAtual, url);
   }
   semAnimAtual = !anim;
   desenhar({ animacao: anim, deslocamento, memoria });
+  atualizarVigiaAbas();
 }
 
 /** Botão voltar do cabeçalho: volta no histórico se veio de dentro do app, senão vai para a tela-mãe. */
@@ -221,6 +293,7 @@ function aoVoltarOuAvancar() {
   hashesPorPos.set(posAtual, location.hash);
   semAnimAtual = !!estado.semAnim;
   desenhar({ animacao: abas || (semAnim ? null : direcao), restaurar: true });
+  atualizarVigiaAbas();
 }
 
 const DURACAO = 280;
