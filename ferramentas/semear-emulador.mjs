@@ -45,14 +45,14 @@ await env.withSecurityRulesDisabled(async (ctx) => {
     email: '', cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: 'CIDADE', uf: 'SP', diasAlerta: 30,
     logo: '', assinatura: '',
   });
-  await setDoc(doc(db, 'tipos/autoclave'), { Nome: 'Autoclave', GeraCertificado: true, TextoModelo: 'CERTIFICO QUE O EQUIPAMENTO [TIPO] [MARCA] [MODELO] [IDENTIFICACAO] PASSOU POR MANUTENÇÃO PREVENTIVA (OS [OS]).' });
-  await setDoc(doc(db, 'tipos/compressor'), { Nome: 'Compressor', GeraCertificado: false, TextoModelo: '' });
+  await setDoc(doc(db, 'tipos/autoclave'), { Nome: 'AUTOCLAVE', GeraCertificado: true, TextoModelo: 'CERTIFICO QUE O EQUIPAMENTO [TIPO] [MARCA] [MODELO] [IDENTIFICACAO] PASSOU POR MANUTENÇÃO PREVENTIVA (OS [OS]).' });
+  await setDoc(doc(db, 'tipos/compressor'), { Nome: 'COMPRESSOR', GeraCertificado: false, TextoModelo: '' });
   const proc = (id, campos) => setDoc(doc(db, 'procedimentos', id), {
     Descricao: '', DescricaoPadrao: '', GarantiaPadraoMeses: '0', ValidadePadraoMeses: '0', Unidade: 'vez', Ativo: 'TRUE', ...campos,
   });
-  await proc('laudo', { Nome: 'Laudo de validação', Tipo: 'Autoclave', ValorPadrao: 380, ValidadePadraoMeses: '12' });
-  await proc('revisao', { Nome: 'Revisão', Tipo: 'Compressor', ValorPadrao: 150, GarantiaPadraoMeses: '3' });
-  await proc('deslocamento', { Nome: 'Deslocamento', Tipo: '', Unidade: 'km', ValorPadrao: 2 });
+  await proc('laudo', { Nome: 'LAUDO DE VALIDAÇÃO', Tipo: 'AUTOCLAVE', ValorPadrao: 380, ValidadePadraoMeses: '12' });
+  await proc('revisao', { Nome: 'REVISÃO', Tipo: 'COMPRESSOR', ValorPadrao: 150, GarantiaPadraoMeses: '3' });
+  await proc('deslocamento', { Nome: 'DESLOCAMENTO', Tipo: '', Unidade: 'km', ValorPadrao: 2 });
   await setDoc(doc(db, 'imagens', hash), { tipo: 'application/json', dados: json });
   await setDoc(doc(db, 'modelos/Autoclave'), { modelo: hash, fundo: '' });
   await setDoc(doc(db, 'modelos/Generico'), { modelo: hash, fundo: '' });
