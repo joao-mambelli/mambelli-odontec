@@ -37,10 +37,15 @@ function intervalo() {
 const mesCurto = (n) => { const { ano, mes } = mesDoNumero(n); return MESES[mes - 1].slice(0, 3) + ' de ' + ano; };
 const nomeDoMes = ({ ano, mes }) => MESES[mes - 1] + ' de ' + ano;
 
-/** Anos embaixo do gráfico, cada um na largura dos seus meses. O que não tem largura para o número fica só com a linha. */
+/**
+ * Anos embaixo do gráfico, cada um na largura dos seus meses. O que não tem largura para o número fica só com a linha;
+ * quando nem um ano inteiro tem, aparece o número de um ano a cada tantos, contando do último.
+ */
 function anosDoEixo(meses, longo) {
   const anos = [...new Set(meses.map((m) => m.ano))].map((ano) => [ano, meses.filter((m) => m.ano === ano).length]);
-  return `<div class="anos-eixo${longo ? ' anos-eixo-longo' : ''}" aria-hidden="true">${anos.map(([ano, n]) => `<span style="--n:${n}"><b>${longo && n / meses.length < 0.1 ? '' : ano}</b></span>`).join('')}</div>`;
+  const cada = Math.ceil(0.1 * meses.length / 12);
+  const semNumero = (i, n) => longo && (cada > 1 ? (anos.length - 1 - i) % cada > 0 : n / meses.length < 0.1);
+  return `<div class="anos-eixo${longo ? ' anos-eixo-longo' : ''}" aria-hidden="true">${anos.map(([ano, n], i) => `<span style="--n:${n}"><b>${semNumero(i, n) ? '' : ano}</b></span>`).join('')}</div>`;
 }
 
 /**
@@ -99,7 +104,7 @@ function desenharArea(el, meses, partes, inteiro) {
   const pontos = (lista) => lista.map((v, i) => x(i) + ' ' + y(v));
   const linha = 'M' + pontos(total).join('L');
   const bolas = pontos(total).map((p) => 'M' + p + 'h0.01').join('');
-  const tam = passo < 11 ? 4 : 6;
+  const tam = passo < 5 ? 2 : passo < 11 ? 4 : 6;
   const marcas = marcasEscala(max / escala, inteiro).map((v) => v * escala);
   const numero = (v, texto, classe = '') => `<span class="area-n${classe}" style="top:${y(v)}px">${texto}</span>`;
   el.style.height = 150 * k + 'px';
@@ -179,16 +184,12 @@ export function telaEstatisticas({ raiz }) {
   }
 
   function trocarMes(qual) {
-    const hoje = mesAtual();
-    const anos = dados.anosEstatisticas().map(Number);
     // O campo tocado fica com a borda de destaque enquanto a folha está aberta (ver .campo-mes.ativo no CSS).
     raiz.querySelectorAll('.campo-mes').forEach((c) => c.classList.toggle('ativo', c.dataset.mesFiltro === qual));
     escolherMes({
       titulo: qual === 'de' ? 'A partir de que mês?' : 'Até que mês?',
       valor: filtro[qual],
-      primeiroAno: Math.min(...anos, mesDoNumero(filtro.de).ano),
       min: qual === 'ate' ? filtro.de : 0,
-      max: hoje,
       aoEscolher: (n) => {
         filtro = qual === 'de' ? { ...filtro, de: n, ate: Math.max(n, filtro.ate) } : { ...filtro, ate: n };
         redesenhar();

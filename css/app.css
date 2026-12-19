@@ -1038,7 +1038,7 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .anos-eixo b { display: block; border-top: 2px solid #A9B0AC; padding-top: 3px; min-height: 1.1em; font-size: 0.6875rem; font-weight: 600; color: var(--mudo); }
 .anos-eixo-longo { gap: 0; margin: -14px 0 0 var(--area-esq, 36px); }
 .anos-eixo-longo span { flex: var(--n) 1 0; }
-.anos-eixo-longo b { margin: 0 1px; }
+.anos-eixo-longo b { margin: 0 1px; display: flex; justify-content: center; white-space: nowrap; }
 /* Gráfico de área (mais de 12 meses): as linhas da escala passam por cima das áreas e por baixo dos pontos. */
 .area-g { position: relative; height: 150px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .area-g svg { display: block; }

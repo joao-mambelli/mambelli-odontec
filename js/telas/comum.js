@@ -565,12 +565,11 @@ export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho'
 
 /**
  * Folha para escolher mês e ano: setas trocam o ano e os 12 meses ficam embaixo. Tocar no mês escolhe e fecha.
- * Os meses são números corridos (ver numeroDoMes): valor (marcado), min e max (fora disso ficam apagados).
- * As setas vão de primeiroAno até o ano de max.
+ * Os meses são números corridos (ver numeroDoMes): valor (marcado) e min (opcional: os de antes ficam apagados).
+ * Sem outro limite: dá para escolher qualquer ano, com ou sem OS.
  */
-export function escolherMes({ titulo, valor, primeiroAno, min, max, aoEscolher }) {
+export function escolherMes({ titulo, valor, min = 0, aoEscolher }) {
   let { ano } = mesDoNumero(valor);
-  const ultimoAno = mesDoNumero(max).ano;
   const seta = (d, passo, rotulo) => `<button type="button" class="seletor-seta" data-passo="${passo}" aria-label="${rotulo}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`;
   const f = abrirFolha(`<div class="seletor-cab"><h2 id="tit-mes-ano" class="folha-titulo">${esc(titulo)}</h2>
       <button type="button" class="janela-x" data-fechar aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -578,11 +577,10 @@ export function escolherMes({ titulo, valor, primeiroAno, min, max, aoEscolher }
     <div class="seletor-meses" data-meses-ano></div>`, { rotulo: 'tit-mes-ano' });
   const desenhar = () => {
     f.el.querySelector('[data-ano]').textContent = ano;
-    f.el.querySelector('[data-passo="-1"]').disabled = ano <= primeiroAno;
-    f.el.querySelector('[data-passo="1"]').disabled = ano >= ultimoAno;
+    f.el.querySelector('[data-passo="-1"]').disabled = ano <= Math.max(1, mesDoNumero(min).ano);
     f.el.querySelector('[data-meses-ano]').innerHTML = MESES.map((nome, i) => {
       const n = numeroDoMes(ano, i + 1);
-      return `<button type="button" class="seletor-mes${n === valor ? ' sel' : ''}" aria-pressed="${n === valor}" data-n="${n}"${n < min || n > max ? ' disabled' : ''}>${nome}</button>`;
+      return `<button type="button" class="seletor-mes${n === valor ? ' sel' : ''}" aria-pressed="${n === valor}" data-n="${n}"${n < min ? ' disabled' : ''}>${nome}</button>`;
     }).join('');
   };
   desenhar();
