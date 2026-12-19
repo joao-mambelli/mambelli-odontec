@@ -181,6 +181,20 @@ export function telaEstatisticas({ raiz }) {
     } else filtro = { ...filtro, modo };
     redesenhar();
     raiz.querySelector('.chips-periodo .sel').focus({ preventScroll: true });
+    if (modo === 'periodo') descerCampos();
+  }
+
+  /** Os campos "De" e "Até" aparecem de cima para baixo, e o resto da página desce junto. */
+  function descerCampos() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const campos = raiz.querySelector('.campos-periodo');
+    const gap = parseFloat(getComputedStyle(campos.parentElement).rowGap) || 0;
+    const opcoes = { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+    campos.animate([
+      { height: '0px', marginTop: -gap + 'px', opacity: 0, overflow: 'hidden' },
+      { height: campos.offsetHeight + 'px', marginTop: '0px', opacity: 1, overflow: 'hidden' },
+    ], opcoes);
+    [...campos.children].forEach((c) => c.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], opcoes));
   }
 
   function trocarMes(qual) {
