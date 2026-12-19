@@ -405,7 +405,6 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .cartao-cliente > svg { flex-shrink: 0; }
 
 /* ---------- Estatísticas ---------- */
-.seletor-ano { min-height: 40px; border: 1px solid var(--borda); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 0.875rem; font-weight: 600; background: #FFFFFF; color: var(--texto); }
 .painel { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; }
 .painel h2 { margin: 0; font-size: 0.875rem; font-weight: 700; }
 /* Título do card: faixa no verde de destaque (escurecido para o branco ser lido), 56 px, encostada nas bordas do card. */
@@ -1008,3 +1007,49 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .barra-naopago { background: #C0392B; }
 .legenda-grafico { flex-wrap: wrap; row-gap: 4px; }
 .linha-mes .selos { margin-top: 3px; justify-content: flex-start; }
+
+/* Filtro de meses das Estatísticas: chips numa linha só, que rola de lado quando não cabe (letra grande). */
+.chips-periodo { display: flex; gap: 6px; flex-shrink: 0; margin: 0 -20px; padding: 0 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.chips-periodo::-webkit-scrollbar { display: none; }
+.chips-periodo .chip-bloco { flex: 1 0 auto; padding: 0 6px; white-space: nowrap; }
+.campos-periodo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex-shrink: 0; }
+.rotulo-mes { font-size: 0.8125rem; font-weight: 600; color: var(--mudo); }
+.campo.campo-mes { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px 0 10px; font-weight: 600; text-align: left; }
+.campo-mes svg { flex-shrink: 0; }
+#app:has(.folha-fundo.aberta .seletor-meses) .campo-mes.ativo { border-color: var(--primaria); box-shadow: inset 0 0 0 1px var(--primaria); }
+.conteudo-est > .numeros, .conteudo-est > .painel { flex-shrink: 0; }
+/* Folha de escolher mês e ano (comum.js, escolherMes). */
+.seletor-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.seletor-cab .folha-titulo { font-size: 1.25rem; }
+.seletor-cab .janela-x { margin: -8px -8px -8px 0; flex-shrink: 0; }
+.seletor-ano { display: flex; align-items: center; justify-content: space-between; background: var(--divisa); border-radius: 14px; padding: 4px; font-size: 1.375rem; font-weight: 700; }
+.seletor-seta { width: 52px; height: 48px; border: 0; border-radius: 11px; padding: 0; background: #FFFFFF; color: var(--primaria); display: flex; align-items: center; justify-content: center; }
+.seletor-seta:disabled { opacity: 1; background: transparent; color: #A9B0AC; }
+.seletor-meses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.seletor-mes { min-height: 54px; padding: 0 2px; border: 1px solid var(--borda); border-radius: 12px; background: #FFFFFF; color: var(--texto); font-size: min(0.9375rem, 5vw); font-weight: 600; }
+.seletor-mes:disabled { opacity: 1; background: var(--fundo); border-color: var(--divisa); color: #A9B0AC; }
+.seletor-mes.sel { background: var(--primaria); border-color: var(--primaria); color: #FFFFFF; }
+/* Com poucos meses, a coluna não passa de 56 px; embaixo, o nome curto do mês e os anos. */
+.coluna .barra-g { max-width: 56px; }
+.siglas > span { min-width: 0; }
+.siglas-nomes span { font-size: 0.75rem; }
+.anos-eixo { display: flex; gap: 6px; margin-top: -4px; }
+.anos-eixo span { flex: var(--n) 1 calc((var(--n) - 1) * 6px); min-width: 0; text-align: center; }
+.anos-eixo b { display: block; border-top: 2px solid #A9B0AC; padding-top: 3px; min-height: 1.1em; font-size: 0.6875rem; font-weight: 600; color: var(--mudo); }
+.anos-eixo-longo { gap: 0; margin: -14px 0 0 var(--area-esq, 36px); }
+.anos-eixo-longo span { flex: var(--n) 1 0; }
+.anos-eixo-longo b { margin: 0 1px; }
+/* Gráfico de área (mais de 12 meses): as linhas da escala passam por cima das áreas e por baixo dos pontos. */
+.area-g { position: relative; height: 150px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.area-g svg { display: block; }
+.area-g path { fill: none; }
+.area-g .area-barra-pago { fill: #2E8B57; } .area-g .area-barra-naopago { fill: #C0392B; }
+.area-g .area-barra-concluida { fill: #3B78C4; } .area-g .area-barra-aberta { fill: #E08A1E; }
+.area-g .area-barra-concluida-semcob { fill: url(#listra-concluida); } .area-g .area-barra-aberta-semcob { fill: url(#listra-aberta); }
+.area-grade { stroke: #BFC7C2; } .area-base { stroke: #A9B0AC; }
+.area-max { stroke: var(--texto); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
+.area-linha { stroke: var(--texto); stroke-width: 1.5; stroke-linejoin: round; }
+.area-aro, .area-pontos { stroke: #FFFFFF; stroke-linecap: round; } .area-pontos { stroke: var(--texto); }
+.area-mes { stroke: var(--texto); stroke-width: 2; } .area-destaque circle { fill: #FFFFFF; stroke: var(--texto); stroke-width: 3; }
+.area-n { position: absolute; left: 0; width: calc(var(--area-esq, 36px) - 5px); transform: translateY(-50%); display: flex; justify-content: flex-end; white-space: nowrap; line-height: 1; font-size: 0.6875rem; font-weight: 500; color: var(--mudo); }
+.area-n-max { font-size: 0.75rem; font-weight: 700; color: var(--texto); }

@@ -462,6 +462,39 @@ export function milComVirgula(n) {
   return (n / 1000).toFixed(1).replace('.', ',');
 }
 
+// ---------- Escala do gráfico de área (Estatísticas, mais de 12 meses) ----------
+// O maior valor dividido por 4, arredondado para baixo, é o espaço entre as linhas (regra decidida com o usuário):
+// - valores (R$ mil): para um número terminado em ,0 / ,25 / ,5 / ,75; se a conta der menos que 0,25, a mesma regra
+//   uma casa decimal depois (de 0,025 em 0,025), e assim por diante;
+// - quantidade de OS: para um número inteiro (com menos de 4 OS, uma linha por OS).
+
+const FOLGA = 1e-9; // diferença de arredondamento do computador (0,1 + 0,2)
+/** Quantas casas decimais o arredondamento desce (0: de 0,25 em 0,25). */
+function casasEscala(max) {
+  let k = 0;
+  while (k < 4 && max / 4 < 0.25 / 10 ** k - FOLGA) k++;
+  return k;
+}
+function passoEscala(max, inteiro) {
+  if (inteiro) return Math.max(1, Math.floor(max / 4));
+  const unidade = 0.25 / 10 ** casasEscala(max);
+  return Math.floor(max / 4 / unidade + 1e-6) * unidade || max / 4;
+}
+/**
+ * Linhas da escala, do zero para cima, sem a do maior valor: 0 e mais 3 em intervalos iguais. Enquanto o espaço
+ * até o maior valor for maior ou igual a 2 intervalos, entra mais uma.
+ */
+export function marcasEscala(max, inteiro = false) {
+  if (!(max > 0)) return [0];
+  const passo = passoEscala(max, inteiro);
+  const marcas = [0, passo, 2 * passo, 3 * passo];
+  while (max - marcas[marcas.length - 1] >= 2 * passo - FOLGA) marcas.push(marcas.length * passo);
+  return marcas.filter((v) => v < max - FOLGA);
+}
+export const numeroEscala = (v) => String(Number(v.toFixed(6))).replace('.', ',');
+/** O maior valor, em R$ mil: 1 casa decimal, e mais uma a cada casa que o arredondamento desce. */
+export const maximoEscala = (v) => numeroEscala(Number(v.toFixed(1 + casasEscala(v))));
+
 // ---------- Máscaras ----------
 
 export function mascaraCnpj(s) {

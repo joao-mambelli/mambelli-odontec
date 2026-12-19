@@ -1,12 +1,12 @@
 /**
- * Refaz, a partir das OS, o resumo das Estatísticas (estatisticas/{ano}) no formato da versão 110:
+ * Refaz, a partir das OS, o resumo das Estatísticas (estatisticas/{ano}) no formato da versão 119:
  * números do topo no ano da conclusão; quadro "Quantidade de OS" (qtdOS, qtdCliente, qtdTipoOS, qtdEquip) com toda OS,
  * no ano da conclusão ou, se não concluída, da expedição; gráfico de serviços (concluídas e abertas, com e sem cobrança) e de
  * valores (pago, não pago) cada um no seu mês (ver datasDaOS em js/modelo.js).
  * Em cada OS, regrava o que mudou entre os campos que o app deriva: contabilizado (o que ela soma no resumo),
  * mesServ e mesValor (a janela do mês busca as OS por eles), ano e mes.
  * Roda uma vez DEPOIS de publicar cada versão que muda o formato (108; 109 separou a sem cobrança em concluídas
- * e abertas; 110 criou o quadro "Quantidade de OS"). Pode rodar de novo: o resultado é o mesmo.
+ * e abertas; 110 criou o quadro "Quantidade de OS"; 119 somou também por mês, para o filtro de meses). Pode rodar de novo: o resultado é o mesmo.
  * Com --gravar, cada estatisticas/{ano} é trocado inteiro pelo calculado (os campos antigos somem).
  * A leitura e a gravação correm numa transação: se o app gravar no meio, o Firestore repete a conta.
  *

@@ -555,6 +555,7 @@ export const CAMPO_SERIE = {
  *               qualquer tipo, situação ou pagamento, no ano do mesmo mês do "Por mês" (conclusão; a não concluída,
  *               expedição). Conta 1 para o cliente, 1 em cada tipo de OS e 1 em cada tipo de equipamento que tiver
  *               (2 compressores na mesma OS = 1 em COMPRESSOR);
+ *   Os dois levam também o mês (versão 119), para o filtro de meses da tela;
  *   valor:      a coluna do gráfico de valores (pagoMes ou naoPagoMes, em centavos), menos a sem cobrança.
  */
 export function contabilOS(os, tiposEquip) {
@@ -569,14 +570,14 @@ export function contabilOS(os, tiposEquip) {
     clienteId: os.ClienteID,
     clienteNome: os.ClienteNome || '',
     servico: conc ? {
-      ano: conc.getFullYear(),
+      ...am(conc),
       total: semValor(tipos) ? 0 : total,
       tipos,
       procs: (os.procedimentos || []).map((p) => p.Nome),
       equips,
     } : null,
     serie: { ...am(serv), campo: CAMPO_SERIE[conc ? 'concluida' : 'aberta'][pg === 'semcobranca' ? 'semCobranca' : 'comCobranca'] },
-    quantidade: { ano: serv.getFullYear(), tipos, equips: [...new Set(equips)] },
+    quantidade: { ...am(serv), tipos, equips: [...new Set(equips)] },
     valor: valor ? { ...am(valor), campo: pg === 'paga' ? 'pagoMes' : 'naoPagoMes', total } : null,
   };
 }
@@ -586,6 +587,15 @@ function contabilAtual(c) {
   if (!c || 'serie' in c) return c;
   return { clienteId: c.clienteId, clienteNome: c.clienteNome, servico: { ano: c.ano, total: c.total, tipos: c.tipos, procs: c.procs, equips: c.equips }, serie: null, valor: null };
 }
+
+/**
+ * Somas por mês em estatisticas/{ano} (versão 119): cada mapa leva o mês na chave ("5" ou, nas listas, "5|chave").
+ * Ficam ao lado dos campos do ano inteiro, que continuam iguais.
+ */
+export const CAMPO_POR_MES = {
+  total: 'totalPorMes', faturado: 'faturadoPorMes', porCliente: 'porClientePorMes',
+  qtdOS: 'qtdOSPorMes', qtdCliente: 'qtdClientePorMes', qtdTipoOS: 'qtdTipoOSPorMes', qtdEquip: 'qtdEquipPorMes',
+};
 
 /**
  * Diferença nas estatísticas entre o que a OS somava (antes) e o que passa a somar (depois):
@@ -600,13 +610,18 @@ export function deltaEstatisticas(antes, depois) {
     const m = a[caminho] || (a[caminho] = {});
     m[chave] = (m[chave] || 0) + n;
   };
+  // No ano e, se a OS guardou o mês (versão 119), também no mês. A OS de antes, sem mês, nunca entrou nas somas por mês.
+  const somarComMes = (v, campo, chave, n) => {
+    somar(v.ano, campo, chave, n);
+    if (v.mes) somar(v.ano, CAMPO_POR_MES[campo], chave === null ? String(v.mes) : v.mes + '|' + chave, n);
+  };
   const aplicar = (c, s) => {
     if (!c) return;
     const v = c.servico;
     if (v) {
-      somar(v.ano, 'total', null, s);
-      somar(v.ano, 'faturado', null, s * v.total);
-      somar(v.ano, 'porCliente', c.clienteId, s);
+      somarComMes(v, 'total', null, s);
+      somarComMes(v, 'faturado', null, s * v.total);
+      somarComMes(v, 'porCliente', c.clienteId, s);
       v.tipos.forEach((t) => somar(v.ano, 'porTipoOS', t, s));
       v.procs.forEach((p) => somar(v.ano, 'porProc', p, s));
       v.equips.forEach((t) => somar(v.ano, 'porEquip', t, s));
@@ -614,10 +629,10 @@ export function deltaEstatisticas(antes, depois) {
     if (c.serie) somar(c.serie.ano, c.serie.campo, String(c.serie.mes), s);
     const q = c.quantidade;
     if (q) {
-      somar(q.ano, 'qtdOS', null, s);
-      somar(q.ano, 'qtdCliente', c.clienteId, s);
-      q.tipos.forEach((t) => somar(q.ano, 'qtdTipoOS', t, s));
-      q.equips.forEach((t) => somar(q.ano, 'qtdEquip', t, s));
+      somarComMes(q, 'qtdOS', null, s);
+      somarComMes(q, 'qtdCliente', c.clienteId, s);
+      q.tipos.forEach((t) => somarComMes(q, 'qtdTipoOS', t, s));
+      q.equips.forEach((t) => somarComMes(q, 'qtdEquip', t, s));
     }
     if (c.valor) somar(c.valor.ano, c.valor.campo, String(c.valor.mes), s * c.valor.total);
   };
@@ -652,32 +667,67 @@ export const MAX_CLIENTES = 10;
 const ranking = (mapa, n = Infinity) => Object.entries(mapa || {}).filter(([, v]) => v > 0)
   .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'pt-BR')).slice(0, n);
 
-/** Documento estatisticas/{ano} → o formato que a tela usa (o mesmo de estatisticasServicos). */
-export function lerEstatisticas(doc) {
-  const d = doc || {};
-  const mes = (mapa, conv = (x) => x) => Array.from({ length: MESES }, (_, i) => conv((mapa || {})[String(i + 1)] || 0));
-  const nomes = d.nomes || {};
+// Meses do filtro em número corrido (ano × 12 + mês de 0 a 11): somar 1 passa para o mês seguinte, mesmo em outro ano.
+export const numeroDoMes = (ano, mes) => ano * MESES + mes - 1;
+export const mesDoNumero = (n) => ({ ano: Math.floor(n / MESES), mes: (n % MESES) + 1 });
+
+/** Documento estatisticas/{ano} → o formato que a tela usa, com o ano inteiro (ver lerPeriodo). */
+export const lerEstatisticas = (doc) => lerPeriodo(() => doc, 0, MESES - 1);
+
+/**
+ * Estatísticas de um período (de e ate: meses em número corrido, os dois entram). docDoAno(ano): o documento
+ * estatisticas/{ano}. Os campos …Mes são listas com um valor por mês do período, na ordem de meses.
+ * O ano que entra inteiro usa as somas do ano; o que entra em parte, as somas por mês.
+ */
+export function lerPeriodo(docDoAno, de, ate) {
+  const meses = Array.from({ length: ate - de + 1 }, (_, i) => mesDoNumero(de + i));
+  const anos = [...new Set(meses.map((m) => m.ano))];
+  const docs = new Map(anos.map((a) => [a, docDoAno(a) || {}]));
+  const porMes = (campo, conv = (x) => x) => meses.map(({ ano, mes }) => conv((docs.get(ano)[campo] || {})[String(mes)] || 0));
+  const inteiro = new Set(anos.filter((a) => meses.filter((m) => m.ano === a).length === MESES));
+  const noPeriodo = new Set(meses.map((m) => m.ano + '-' + m.mes));
+  const soma = (campo) => anos.reduce((t, a) => {
+    const d = docs.get(a);
+    if (inteiro.has(a)) return t + (d[campo] || 0);
+    return t + Object.entries(d[CAMPO_POR_MES[campo]] || {}).reduce((s, [m, n]) => s + (noPeriodo.has(a + '-' + m) ? n : 0), 0);
+  }, 0);
+  const juntar = (campo) => {
+    const r = {};
+    anos.forEach((a) => {
+      const d = docs.get(a);
+      if (inteiro.has(a)) { Object.entries(d[campo] || {}).forEach(([k, n]) => { r[k] = (r[k] || 0) + n; }); return; }
+      Object.entries(d[CAMPO_POR_MES[campo]] || {}).forEach(([chave, n]) => {
+        const corte = chave.indexOf('|');
+        if (!noPeriodo.has(a + '-' + chave.slice(0, corte))) return;
+        const k = chave.slice(corte + 1);
+        r[k] = (r[k] || 0) + n;
+      });
+    });
+    return r;
+  };
+  const nomes = Object.assign({}, ...anos.map((a) => docs.get(a).nomes || {}));
   return {
-    total: d.total || 0,
-    clientesAtendidos: Object.values(d.porCliente || {}).filter((n) => n > 0).length,
-    faturado: (d.faturado || 0) / 100,
-    concluidasMes: mes(d.concluidasMes),
-    abertasMes: mes(d.abertasMes),
-    concluidasSemCobMes: mes(d.concluidasSemCobMes),
-    abertasSemCobMes: mes(d.abertasSemCobMes),
-    pagoMes: mes(d.pagoMes, (c) => c / 100),
-    naoPagoMes: mes(d.naoPagoMes, (c) => c / 100),
-    // Quadro "Quantidade de OS" (toda OS do ano): os 10 clientes com mais OS; todos os tipos de OS e de equipamento.
-    // porTipoOS, porEquip e porProc (só as concluídas) continuam somados, mas a tela não os mostra.
-    qtdOS: d.qtdOS || 0,
-    clientes: ranking(d.qtdCliente, MAX_CLIENTES).map(([id, n]) => ({ id, nome: nomes[id] || 'Cliente', n })),
-    porTipoOS: ranking(d.qtdTipoOS),
-    equipamentos: ranking(d.qtdEquip),
+    meses,
+    total: soma('total'),
+    clientesAtendidos: Object.values(juntar('porCliente')).filter((n) => n > 0).length,
+    faturado: soma('faturado') / 100,
+    concluidasMes: porMes('concluidasMes'),
+    abertasMes: porMes('abertasMes'),
+    concluidasSemCobMes: porMes('concluidasSemCobMes'),
+    abertasSemCobMes: porMes('abertasSemCobMes'),
+    pagoMes: porMes('pagoMes', (c) => c / 100),
+    naoPagoMes: porMes('naoPagoMes', (c) => c / 100),
+    // Quadro "Quantidade de OS" (toda OS do período): os 10 clientes com mais OS; todos os tipos de OS e de equipamento.
+    // porTipoOS, porEquip e porProc (só as concluídas) continuam somados no ano, mas a tela não os mostra.
+    qtdOS: soma('qtdOS'),
+    clientes: ranking(juntar('qtdCliente'), MAX_CLIENTES).map(([id, n]) => ({ id, nome: nomes[id] || 'Cliente', n })),
+    porTipoOS: ranking(juntar('qtdTipoOS')),
+    equipamentos: ranking(juntar('qtdEquip')),
   };
 }
 
 /**
- * Texto da janela do mês no gráfico de serviços (i: 0 a 11), contando como as colunas:
+ * Texto da janela do mês no gráfico de serviços (i: posição do mês em est.meses), contando como as colunas:
  * "5 concluídos (1 sem cobrança), 2 abertos".
  */
 export function resumoServicosMes(est, i) {

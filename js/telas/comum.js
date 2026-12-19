@@ -1,6 +1,7 @@
 /** Textos e peças de status usados em várias telas. */
 import * as dados from '../dados.js';
-import { esc, chip, icone, registrarPopup } from '../ui.js';
+import { esc, chip, icone, registrarPopup, abrirFolha } from '../ui.js';
+import { numeroDoMes, mesDoNumero } from '../modelo.js';
 import {
   dataServico, validaAteMesAno, textoDias, nomeEquipamento, textoIdentificacao, formatarMesAno, formatarReais,
   valorItem, textoFabricacao,
@@ -556,4 +557,41 @@ export function painelFlutuante({ raiz, conteudo, ligar, aoMudar }) {
   }
 
   return { abrir, fechar, atualizar };
+}
+
+// ---------- Escolher um mês ----------
+
+export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+/**
+ * Folha para escolher mês e ano: setas trocam o ano e os 12 meses ficam embaixo. Tocar no mês escolhe e fecha.
+ * Os meses são números corridos (ver numeroDoMes): valor (marcado), min e max (fora disso ficam apagados).
+ * As setas vão de primeiroAno até o ano de max.
+ */
+export function escolherMes({ titulo, valor, primeiroAno, min, max, aoEscolher }) {
+  let { ano } = mesDoNumero(valor);
+  const ultimoAno = mesDoNumero(max).ano;
+  const seta = (d, passo, rotulo) => `<button type="button" class="seletor-seta" data-passo="${passo}" aria-label="${rotulo}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`;
+  const f = abrirFolha(`<div class="seletor-cab"><h2 id="tit-mes-ano" class="folha-titulo">${esc(titulo)}</h2>
+      <button type="button" class="janela-x" data-fechar aria-label="Fechar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="seletor-ano">${seta('M15 6l-6 6 6 6', -1, 'Ano anterior')}<span aria-live="polite" data-ano></span>${seta('M9 6l6 6-6 6', 1, 'Próximo ano')}</div>
+    <div class="seletor-meses" data-meses-ano></div>`, { rotulo: 'tit-mes-ano' });
+  const desenhar = () => {
+    f.el.querySelector('[data-ano]').textContent = ano;
+    f.el.querySelector('[data-passo="-1"]').disabled = ano <= primeiroAno;
+    f.el.querySelector('[data-passo="1"]').disabled = ano >= ultimoAno;
+    f.el.querySelector('[data-meses-ano]').innerHTML = MESES.map((nome, i) => {
+      const n = numeroDoMes(ano, i + 1);
+      return `<button type="button" class="seletor-mes${n === valor ? ' sel' : ''}" aria-pressed="${n === valor}" data-n="${n}"${n < min || n > max ? ' disabled' : ''}>${nome}</button>`;
+    }).join('');
+  };
+  desenhar();
+  f.el.querySelector('[data-fechar]').addEventListener('click', f.fechar);
+  f.el.querySelectorAll('[data-passo]').forEach((b) => b.addEventListener('click', () => { ano += Number(b.dataset.passo); desenhar(); }));
+  f.el.querySelector('[data-meses-ano]').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-n]');
+    if (!b || b.disabled) return;
+    f.fechar();
+    aoEscolher(Number(b.dataset.n));
+  });
 }

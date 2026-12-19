@@ -148,6 +148,9 @@ test('abrir, concluir, pagar, reabrir e excluir a OS: validades e estatísticas 
   assert.equal(est.total, 0);
   assert.equal(est.faturado, 0);
   assert.equal(est.concluidasMes[12], 0);
+  assert.equal(est.totalPorMes[12], 0);
+  assert.equal(est.qtdOSPorMes[12], 1);
+  assert.equal(est.qtdClientePorMes['12|' + ids.cliente], 1);
   assert.equal(est.abertasMes[12], 1, 'reaberta: de volta às abertas');
   e = (await getDoc(doc(db, 'equipamentos', ids.equip))).data();
   assert.equal(e.validaAte, '');

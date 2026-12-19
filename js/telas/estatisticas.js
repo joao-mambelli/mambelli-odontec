@@ -1,6 +1,9 @@
 /**
- * Tela 5. Estatísticas do ano. Os números vêm do resumo do ano (estatisticas/{ano}), somado a cada OS gravada.
- * Números do topo: OS concluídas, no ano da conclusão.
+ * Tela 5. Estatísticas. Os números vêm dos resumos dos anos (estatisticas/{ano}), somados a cada OS gravada.
+ * Filtro de meses (chips no começo da página): ano atual (janeiro a dezembro), 1 ano, 6 meses (o padrão) e 3 meses (o mês atual
+ * e os anteriores) e Período (dois campos de mês e ano, ver escolherMes). Vale para tudo na tela.
+ * Até 12 meses, gráficos de colunas; com mais de 12, de área (ver area).
+ * Números do topo: OS concluídas, no mês da conclusão.
  * Quadro "Quantidade de OS": toda OS (qualquer tipo, situação ou pagamento), pela conclusão ou, se não concluída,
  * pela expedição. "Por mês" (gráfico de serviços): azul = concluídas (mês da conclusão), laranja = abertas e reabertas (mês da expedição);
  * a sem cobrança fica listrada na cor da situação. Gráfico de valores: verde = pago (mês do pagamento), vermelho = não pago (mês da
@@ -9,25 +12,43 @@
  * que faltam receber (lidas na hora, dados.osDoMes). Tocar numa OS abre a OS; voltar reabre a janela.
  */
 import * as dados from '../dados.js';
-import { esc, barraInferior, registrarPopup } from '../ui.js';
-import { milComVirgula, formatarReais, tiposDaOS, pagamentoOS, maiusculas } from '../regras.js';
+import { esc, chip, barraInferior, registrarPopup } from '../ui.js';
+import { escolherMes, MESES } from './comum.js';
+import { marcasEscala, numeroEscala, maximoEscala, milComVirgula, formatarReais, tiposDaOS, pagamentoOS, maiusculas } from '../regras.js';
 import { seloSituacao, seloPagamento } from './os-lista.js';
-import { lerEstatisticas, resumoServicosMes } from '../modelo.js';
+import { lerPeriodo, numeroDoMes, mesDoNumero, resumoServicosMes } from '../modelo.js';
 
-const SIGLAS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-let anoEscolhido = null;
+/** Filtro: modo 'ano', '12', '6', '3' ou 'periodo' (de e ate: meses em número corrido, ver numeroDoMes). */
+const PADRAO = { modo: '6', de: 0, ate: 0 };
+let filtro = { ...PADRAO };
 // Janela aberta quando o usuário tocou numa OS: ao voltar para as Estatísticas, ela reabre.
 let reabrir = null; // { ano, mes, qual: 'servicos' | 'valor' }
-/** Volta ao ano atual (tocar de novo na aba Estatísticas). */
-export function zerarEstatisticas() { anoEscolhido = null; reabrir = null; }
+/** Volta ao filtro padrão, 6 meses (tocar de novo na aba Estatísticas). */
+export function zerarEstatisticas() { filtro = { ...PADRAO }; reabrir = null; }
+
+const mesAtual = () => { const h = new Date(); return numeroDoMes(h.getFullYear(), h.getMonth() + 1); };
+/** Primeiro e último mês do filtro. */
+function intervalo() {
+  const hoje = mesAtual();
+  if (filtro.modo === 'periodo') return [filtro.de, filtro.ate];
+  if (filtro.modo === 'ano') { const { ano } = mesDoNumero(hoje); return [numeroDoMes(ano, 1), numeroDoMes(ano, 12)]; }
+  return [hoje - Number(filtro.modo) + 1, hoje];
+}
+const mesCurto = (n) => { const { ano, mes } = mesDoNumero(n); return MESES[mes - 1].slice(0, 3) + ' de ' + ano; };
+const nomeDoMes = ({ ano, mes }) => MESES[mes - 1] + ' de ' + ano;
+
+/** Anos embaixo do gráfico, cada um na largura dos seus meses. O que não tem largura para o número fica só com a linha. */
+function anosDoEixo(meses, longo) {
+  const anos = [...new Set(meses.map((m) => m.ano))].map((ano) => [ano, meses.filter((m) => m.ano === ano).length]);
+  return `<div class="anos-eixo${longo ? ' anos-eixo-longo' : ''}" aria-hidden="true">${anos.map(([ano, n]) => `<span style="--n:${n}"><b>${longo && n / meses.length < 0.1 ? '' : ano}</b></span>`).join('')}</div>`;
+}
 
 /**
  * Gráfico de colunas empilhadas. partes: [{ valores, classe }] de baixo para cima; o rótulo é a soma.
  * Cada coluna com valor é um botão que abre a janela do mês.
  */
-function barras(partes, rotulo, descricao, qual) {
-  const somas = Array.from({ length: 12 }, (_, i) => partes.reduce((t, p) => t + (p.valores[i] || 0), 0));
+function barras(meses, partes, rotulo, descricao, qual) {
+  const somas = Array.from({ length: meses.length }, (_, i) => partes.reduce((t, p) => t + (p.valores[i] || 0), 0));
   const max = Math.max(...somas, 0);
   const alt = (v) => (max ? Math.round((v / max) * 100) : 0);
   return `<div class="grafico" role="group" aria-label="${esc(descricao)}">
@@ -43,11 +64,66 @@ function barras(partes, rotulo, descricao, qual) {
         }).join('');
         const conteudo = `<span class="rot-barra">${v ? rotulo(v) : ''}</span>${pedacos}`;
         return v
-          ? `<button type="button" class="coluna coluna-toque" data-mes="${i + 1}" data-qual="${qual}" aria-label="${esc(MESES[i] + ': ' + rotulo(v) + '. Ver o mês')}">${conteudo}</button>`
+          ? `<button type="button" class="coluna coluna-toque" data-i="${i}" data-qual="${qual}" aria-label="${esc(nomeDoMes(meses[i]) + ': ' + rotulo(v) + '. Ver o mês')}">${conteudo}</button>`
           : `<div class="coluna" aria-hidden="true">${conteudo}</div>`;
       }).join('')}
     </div>
-    <div class="siglas" aria-hidden="true">${SIGLAS.map((s) => `<span>${s}</span>`).join('')}</div>`;
+    <div class="siglas${meses.length > 6 ? '' : ' siglas-nomes'}" aria-hidden="true">${meses.map((m) => `<span>${MESES[m.mes - 1].slice(0, meses.length > 6 ? 1 : 3)}</span>`).join('')}</div>
+    ${filtro.modo === 'ano' ? '' : anosDoEixo(meses, false)}`;
+}
+
+const listra = (id, cor, clara) => `<pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="${clara}"/><rect width="4" height="8" fill="${cor}"/></pattern>`;
+
+/** Gráfico de área: só o lugar; quem desenha é desenharArea, que precisa da largura na tela. */
+const area = (meses, descricao, qual) => `<div class="area-g" data-area="${qual}" role="img" aria-label="${esc(descricao)}"></div>${anosDoEixo(meses, true)}`;
+
+/**
+ * Desenha o gráfico de área: as partes empilhadas, um ponto por mês no total, a escala à esquerda (marcasEscala) e a
+ * linha pontilhada no maior valor. partes: como em barras. Os tamanhos acompanham a letra do celular.
+ */
+function desenharArea(el, meses, partes, inteiro) {
+  const largura = el.clientWidth;
+  if (!largura) return;
+  const k = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16);
+  const esq = 36 * k;
+  const topo = 14 * k;
+  const base = 140 * k;
+  const passo = (largura - esq) / meses.length;
+  const acum = [meses.map(() => 0)];
+  partes.forEach((p, n) => acum.push(meses.map((_, i) => acum[n][i] + (p.valores[i] || 0))));
+  const total = acum[partes.length];
+  const max = Math.max(...total);
+  const escala = inteiro ? 1 : 1000;
+  const x = (i) => (esq + passo * (i + 0.5)).toFixed(1);
+  const y = (v) => (base - (max ? v / max : 0) * (base - topo)).toFixed(1);
+  const pontos = (lista) => lista.map((v, i) => x(i) + ' ' + y(v));
+  const linha = 'M' + pontos(total).join('L');
+  const bolas = pontos(total).map((p) => 'M' + p + 'h0.01').join('');
+  const tam = passo < 11 ? 4 : 6;
+  const marcas = marcasEscala(max / escala, inteiro).map((v) => v * escala);
+  const numero = (v, texto, classe = '') => `<span class="area-n${classe}" style="top:${y(v)}px">${texto}</span>`;
+  el.style.height = 150 * k + 'px';
+  el.parentElement.style.setProperty('--area-esq', esq + 'px');
+  el.innerHTML = `<svg width="${largura}" height="${150 * k}" aria-hidden="true">
+      <defs>${listra('listra-concluida', '#3B78C4', '#B9CFEB')}${listra('listra-aberta', '#E08A1E', '#F5CF9E')}</defs>
+      ${partes.map((p, n) => `<path class="area-${p.classe}" d="M${pontos(acum[n + 1]).join('L')}L${pontos(acum[n]).reverse().join('L')}Z"/>`).join('')}
+      <path class="area-grade" d="${marcas.slice(1).map((v) => `M${esq} ${y(v)}H${largura}`).join('')}"/>
+      <path class="area-base" d="M${esq} ${base}H${largura}"/>
+      ${max ? `<path class="area-max" d="M${esq} ${topo}H${largura}"/>` : ''}
+      <path class="area-linha" d="${linha}"/>
+      <path class="area-aro" d="${bolas}" stroke-width="${tam * 1.5}"/><path class="area-pontos" d="${bolas}" stroke-width="${tam}"/>
+      <g class="area-destaque"></g>
+    </svg>
+    ${marcas.map((v) => numero(v, numeroEscala(v / escala))).join('')}
+    ${max ? numero(max, inteiro ? max : maximoEscala(max / escala), ' area-n-max') : ''}`;
+  // Tocar em qualquer lugar do gráfico vale para o ponto mais perto (mês sem nada não abre, como nas colunas).
+  el.pontoEm = (clienteX) => {
+    const i = Math.max(0, Math.min(meses.length - 1, Math.floor((clienteX - el.getBoundingClientRect().left - esq) / passo)));
+    return total[i] ? i : -1;
+  };
+  el.destacar = (i) => {
+    el.querySelector('.area-destaque').innerHTML = i < 0 ? '' : `<path class="area-mes" d="M${x(i)} ${topo}V${base}"/><circle cx="${x(i)}" cy="${y(total[i])}" r="6"/>`;
+  };
 }
 
 /**
@@ -70,28 +146,93 @@ function barrasHorizontais(itens) {
 const legenda = (itens, classe = '') => `<div class="legenda-grafico ${classe}" aria-hidden="true">${itens.map(([t, c]) => `<span><i class="${c}"></i>${t}</span>`).join('')}</div>`;
 
 export function telaEstatisticas({ raiz }) {
-  const anoAtual = new Date().getFullYear();
-  const anos = new Set([anoAtual, ...dados.anosEstatisticas().map(Number)]);
-  const listaAnos = [...anos].sort((a, b) => b - a);
-  if (!anoEscolhido || !anos.has(anoEscolhido)) anoEscolhido = anoAtual;
+  const CHIPS = () => [['ano', String(new Date().getFullYear())], ['12', '1 ano'], ['6', '6 meses'], ['3', '3 meses'], ['periodo', 'Período']];
+  let observador = null;
+
+  /** Mostra inteiro o chip marcado, quando a linha não cabe na tela e rola de lado. */
+  function mostrarChip(suave) {
+    const linha = raiz.querySelector('.chips-periodo');
+    const sel = linha && linha.querySelector('.sel');
+    if (!sel || linha.scrollWidth <= linha.clientWidth + 1) return;
+    const parado = !suave || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    linha.scrollTo({ left: sel.offsetLeft - linha.offsetLeft - (linha.clientWidth - sel.offsetWidth) / 2, behavior: parado ? 'auto' : 'smooth' });
+  }
+
+  function redesenhar() {
+    const topo = raiz.querySelector('main').scrollTop;
+    const lado = raiz.querySelector('.chips-periodo').scrollLeft;
+    desenhar();
+    raiz.querySelector('main').scrollTop = topo;
+    raiz.querySelector('.chips-periodo').scrollLeft = lado;
+    mostrarChip(true);
+  }
+
+  function trocarModo(modo) {
+    if (modo === filtro.modo) return;
+    if (modo === 'periodo') {
+      // Começa com os meses que estavam na tela (sem os que ainda não chegaram).
+      const [de, ate] = intervalo();
+      filtro = { modo, de, ate: Math.min(ate, mesAtual()) };
+    } else filtro = { ...filtro, modo };
+    redesenhar();
+    raiz.querySelector('.chips-periodo .sel').focus({ preventScroll: true });
+  }
+
+  function trocarMes(qual) {
+    const hoje = mesAtual();
+    const anos = dados.anosEstatisticas().map(Number);
+    // O campo tocado fica com a borda de destaque enquanto a folha está aberta (ver .campo-mes.ativo no CSS).
+    raiz.querySelectorAll('.campo-mes').forEach((c) => c.classList.toggle('ativo', c.dataset.mesFiltro === qual));
+    escolherMes({
+      titulo: qual === 'de' ? 'A partir de que mês?' : 'Até que mês?',
+      valor: filtro[qual],
+      primeiroAno: Math.min(...anos, mesDoNumero(filtro.de).ano),
+      min: qual === 'ate' ? filtro.de : 0,
+      max: hoje,
+      aoEscolher: (n) => {
+        filtro = qual === 'de' ? { ...filtro, de: n, ate: Math.max(n, filtro.ate) } : { ...filtro, ate: n };
+        redesenhar();
+      },
+    });
+  }
 
   function desenhar() {
-    const ano = anoEscolhido;
-    const est = lerEstatisticas(dados.estatisticas(ano));
+    const [de, ate] = intervalo();
+    const est = lerPeriodo(dados.estatisticas, de, ate);
+    const { meses } = est;
+    const longo = meses.length > 12;
     // Bloco do quadro "Quantidade de OS": subtítulo e, embaixo, a lista em barras.
     const ranking = (titulo, itens, vazio) => `<div class="bloco-painel">
           <h3 class="subtitulo-painel">${esc(titulo)}</h3>
           ${itens.length ? barrasHorizontais(itens) : `<p class="vazio vazio-peq">${vazio}</p>`}
         </div>`;
-    const descMeses = 'OS por mês em ' + ano + ': concluídas, abertas e sem cobrança. Toque num mês para ver a lista.';
-    const descValor = 'Valor dos serviços por mês em ' + ano + ', em reais: pago e não pago. Toque num mês para ver os valores.';
+    const quando = nomeDoMes(meses[0]) + ' a ' + nomeDoMes(meses[meses.length - 1]);
+    const GRAFICOS = {
+      valor: {
+        partes: [{ valores: est.pagoMes, classe: 'barra-pago' }, { valores: est.naoPagoMes, classe: 'barra-naopago' }],
+        rotulo: milComVirgula,
+        descricao: 'Valor dos serviços por mês, de ' + quando + ', em reais: pago e não pago. Toque num mês para ver os valores.',
+      },
+      servicos: {
+        partes: [{ valores: est.concluidasMes, classe: 'barra-concluida' }, { valores: est.concluidasSemCobMes, classe: 'barra-concluida-semcob' },
+          { valores: est.abertasMes, classe: 'barra-aberta' }, { valores: est.abertasSemCobMes, classe: 'barra-aberta-semcob' }],
+        rotulo: (v) => v,
+        descricao: 'OS por mês, de ' + quando + ': concluídas, abertas e sem cobrança. Toque num mês para ver a lista.',
+      },
+    };
+    const grafico = (qual) => {
+      const g = GRAFICOS[qual];
+      return longo ? area(meses, g.descricao, qual) : barras(meses, g.partes, g.rotulo, g.descricao, qual);
+    };
+    const campoMes = (qual, rotulo) => `<div class="grupo"><span class="rotulo-mes" id="rot-${qual}">${rotulo}</span>
+          <button type="button" class="campo campo-mes" id="mes-${qual}" data-mes-filtro="${qual}" aria-labelledby="rot-${qual} mes-${qual}">${mesCurto(filtro[qual])}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></button></div>`;
     raiz.innerHTML = `<div class="tela">
       <header class="cab-principal cab-centro">
         <h1>Estatísticas</h1>
-        <label for="ano" class="so-leitor">Ano</label>
-        <select id="ano" class="seletor-ano">${listaAnos.map((a) => `<option value="${a}"${a === ano ? ' selected' : ''}>${a}</option>`).join('')}</select>
       </header>
       <main class="conteudo conteudo-est">
+        <div class="chips-periodo" role="group" aria-label="Meses mostrados">${CHIPS().map(([id, r]) => chip(r, filtro.modo === id, `data-modo="${id}"`, 'chip-bloco')).join('')}</div>
+        ${filtro.modo === 'periodo' ? `<div class="campos-periodo">${campoMes('de', 'De')}${campoMes('ate', 'Até')}</div>` : ''}
         <div class="numeros">
           <div class="cartao numero"><span class="n n-grande">${est.total}</span><span class="r">Serviços</span></div>
           <div class="cartao numero"><span class="n n-grande">${est.clientesAtendidos}</span><span class="r">Clientes atendidos</span></div>
@@ -101,7 +242,7 @@ export function telaEstatisticas({ raiz }) {
           <h2 class="faixa-titulo">Valor dos serviços por mês</h2>
           <span class="dica dica-grafico">Em R$ mil. Total das OS do mês, excluindo cortesias, orçamentos e garantias.</span>
           ${legenda([['Pago', 'barra-pago'], ['Não pago', 'barra-naopago']])}
-          ${barras([{ valores: est.pagoMes, classe: 'barra-pago' }, { valores: est.naoPagoMes, classe: 'barra-naopago' }], milComVirgula, descValor, 'valor')}
+          ${grafico('valor')}
         </section>
         <section aria-label="Quantidade de OS" class="cartao painel painel-lista">
           <h2 class="faixa-titulo">Quantidade de OS</h2>
@@ -109,31 +250,50 @@ export function telaEstatisticas({ raiz }) {
             <h3 class="subtitulo-painel">Por mês</h3>
             ${legenda([['Concluídas', 'barra-concluida'], ['Concluídas sem cobrança', 'barra-concluida-semcob'],
               ['Abertas', 'barra-aberta'], ['Abertas sem cobrança', 'barra-aberta-semcob']], 'legenda-quatro')}
-            ${barras([{ valores: est.concluidasMes, classe: 'barra-concluida' }, { valores: est.concluidasSemCobMes, classe: 'barra-concluida-semcob' },
-              { valores: est.abertasMes, classe: 'barra-aberta' }, { valores: est.abertasSemCobMes, classe: 'barra-aberta-semcob' }], (v) => v, descMeses, 'servicos')}
+            ${grafico('servicos')}
           </div>
-          ${ranking('Por clientes', est.clientes.map((c) => [c.nome, c.n]), 'Nenhuma OS neste ano.')}
-          ${ranking('Por tipo de OS', est.porTipoOS, 'Nenhuma OS neste ano.')}
-          ${ranking('Por tipo de equipamento', est.equipamentos, 'Nenhum equipamento neste ano.')}
+          ${ranking('Por clientes', est.clientes.map((c) => [c.nome, c.n]), 'Nenhuma OS neste período.')}
+          ${ranking('Por tipo de OS', est.porTipoOS, 'Nenhuma OS neste período.')}
+          ${ranking('Por tipo de equipamento', est.equipamentos, 'Nenhum equipamento neste período.')}
         </section>
       </main>
       ${barraInferior('estatisticas')}
     </div>`;
-    raiz.querySelector('#ano').addEventListener('change', (e) => {
-      anoEscolhido = Number(e.target.value);
-      desenhar();
-    });
+    raiz.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => trocarModo(b.dataset.modo)));
+    raiz.querySelectorAll('[data-mes-filtro]').forEach((b) => b.addEventListener('click', () => trocarMes(b.dataset.mesFiltro)));
     raiz.querySelectorAll('.coluna-toque').forEach((b) => b.addEventListener('click', () => {
-      abrirMes(raiz, { ano, mes: Number(b.dataset.mes), qual: b.dataset.qual }, est);
+      abrirMes(raiz, { ...meses[Number(b.dataset.i)], qual: b.dataset.qual }, est);
     }));
+    // Gráficos de área: desenhados na largura da tela, e de novo se ela mudar.
+    if (observador) observador.disconnect();
+    observador = null;
+    const areas = [...raiz.querySelectorAll('[data-area]')];
+    if (areas.length) {
+      const desenharUma = (el) => {
+        if (el.larguraDesenhada === el.clientWidth) return;
+        el.larguraDesenhada = el.clientWidth;
+        desenharArea(el, meses, GRAFICOS[el.dataset.area].partes, el.dataset.area === 'servicos');
+      };
+      areas.forEach((el) => {
+        desenharUma(el);
+        el.addEventListener('click', (e) => {
+          const i = el.pontoEm ? el.pontoEm(e.clientX) : -1;
+          if (i >= 0) abrirMes(raiz, { ...meses[i], qual: el.dataset.area }, est);
+        });
+      });
+      observador = new ResizeObserver((l) => l.forEach((x) => desenharUma(x.target)));
+      areas.forEach((el) => observador.observe(el));
+    }
+    return est;
   }
 
-  desenhar();
+  const est = desenhar();
+  mostrarChip(false);
   // Voltando de uma OS aberta pela janela: a janela reabre (depois que a tela entrou).
-  if (reabrir && reabrir.ano === anoEscolhido) {
+  if (reabrir && est.meses.some((m) => m.ano === reabrir.ano && m.mes === reabrir.mes)) {
     const r = reabrir;
     reabrir = null;
-    setTimeout(() => { if (raiz.isConnected) abrirMes(raiz, r, lerEstatisticas(dados.estatisticas(r.ano))); }, 0);
+    setTimeout(() => { if (raiz.isConnected) abrirMes(raiz, r, est); }, 0);
   }
   return { pai: 'estatisticas' };
 }
@@ -157,14 +317,14 @@ const conta = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
 
 /**
  * Janela no centro da tela com o mês tocado. Título, X e o resumo de valores ficam parados; só a lista rola.
- * A coluna do mês fica em destaque e as outras clareiam enquanto a janela está aberta.
+ * A coluna do mês (ou o ponto, no gráfico de área) fica em destaque e as outras clareiam enquanto a janela está aberta.
  */
 function abrirMes(raiz, { ano, mes, qual }, est) {
   const valor = qual === 'valor';
-  const i = mes - 1;
+  const i = est.meses.findIndex((m) => m.ano === ano && m.mes === mes);
   const pago = est.pagoMes[i];
   const aReceber = est.naoPagoMes[i];
-  const titulo = MESES[i] + ' de ' + ano;
+  const titulo = nomeDoMes({ ano, mes });
   // Valores: as contagens vêm da lista (lida logo abaixo).
   const sub = valor ? '' : resumoServicosMes(est, i);
   const resumo = valor ? `<div class="mes-resumo">
@@ -174,9 +334,11 @@ function abrirMes(raiz, { ano, mes, qual }, est) {
     </div>
     <h3 class="mes-subtitulo" data-sub-lista>${aReceber ? 'Falta receber' : 'Nada a receber neste mês.'}</h3>` : '';
 
-  const coluna = raiz.querySelector(`.coluna-toque[data-qual="${qual}"][data-mes="${mes}"]`);
+  const coluna = raiz.querySelector(`.coluna-toque[data-qual="${qual}"][data-i="${i}"]`);
   const grafico = coluna && coluna.closest('.grafico');
+  const areaG = raiz.querySelector(`[data-area="${qual}"]`);
   if (grafico) { grafico.classList.add('com-destaque'); coluna.classList.add('destaque'); }
+  if (areaG && areaG.destacar) areaG.destacar(i);
 
   const fundo = document.createElement('div');
   fundo.className = 'folha-fundo janela-fundo';
@@ -195,6 +357,7 @@ function abrirMes(raiz, { ano, mes, qual }, est) {
     fundo.classList.remove('aberta');
     fundo.classList.add('fechando');
     if (grafico) { grafico.classList.remove('com-destaque'); coluna.classList.remove('destaque'); }
+    if (areaG && areaG.destacar) areaG.destacar(-1);
     const tirar = () => fundo.remove();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) tirar();
     else setTimeout(tirar, 220);

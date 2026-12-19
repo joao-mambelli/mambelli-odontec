@@ -156,7 +156,10 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   assert.equal(r[2027].porProc.Laudo, -1);
   assert.deepEqual(r[2027].concluidasMes, { 1: -1 });
   // No quadro "Quantidade de OS", passa do ano da conclusão (2027) para o da expedição (2026).
-  assert.deepEqual(r[2026], { abertasMes: { 12: 1 }, qtdOS: 1, qtdCliente: { c1: 1 }, qtdTipoOS: { 'Manutenção preventiva': 1 }, qtdEquip: { Autoclave: 1 }, nomes: { c1: 'Ana' } });
+  assert.deepEqual(r[2026], {
+    abertasMes: { 12: 1 }, qtdOS: 1, qtdCliente: { c1: 1 }, qtdTipoOS: { 'Manutenção preventiva': 1 }, qtdEquip: { Autoclave: 1 }, nomes: { c1: 'Ana' },
+    qtdOSPorMes: { 12: 1 }, qtdClientePorMes: { '12|c1': 1 }, qtdTipoOSPorMes: { '12|Manutenção preventiva': 1 }, qtdEquipPorMes: { '12|Autoclave': 1 },
+  });
   assert.equal(r[2027].qtdOS, -1);
   // Sem cobrança: no gráfico de serviços, listrada na cor da situação (no mesmo mês); fora do de valores.
   const cort = m.contabilOS({ ...os, Tipos: 'Cortesia', Situacao: 'Aberta' }, tiposEquip);
@@ -222,7 +225,7 @@ test('estatísticas: quadro "Quantidade de OS" conta toda OS, pela conclusão ou
   };
   // Aberta, sem cobrança, 2 tipos de OS e 2 compressores: entra no ano da expedição, 1 em cada tipo e 1 em COMPRESSOR.
   const aberta = m.contabilOS(os, tiposEquip);
-  assert.deepEqual(aberta.quantidade, { ano: 2026, tipos: ['Orçamento', 'Retirada'], equips: ['Compressor'] });
+  assert.deepEqual(aberta.quantidade, { ano: 2026, mes: 12, tipos: ['Orçamento', 'Retirada'], equips: ['Compressor'] });
   const soma = m.deltaEstatisticas(null, aberta);
   assert.equal(soma[2026].qtdOS, 1);
   assert.deepEqual(soma[2026].qtdCliente, { x: 1 });
@@ -263,6 +266,59 @@ test('estatísticas: texto da janela do mês de serviços', () => {
   assert.equal(m.resumoServicosMes(est, 10), '5 concluídos (1 sem cobrança), 2 abertos');
   assert.equal(m.resumoServicosMes(est, 11), '0 concluídos, 2 abertos (1 sem cobrança)');
   assert.equal(m.resumoServicosMes(m.lerEstatisticas({ concluidasMes: { 1: 1 }, abertasMes: { 1: 1 } }), 0), '1 concluído, 1 aberto');
+});
+
+test('estatísticas: filtro de meses', () => {
+  const tiposEquip = new Map([['a', 'Autoclave'], ['b', 'Compressor']]);
+  const docs = {};
+  const somar = (antes, depois) => Object.entries(m.deltaEstatisticas(antes, depois)).forEach(([ano, campos]) => {
+    const d = docs[ano] || (docs[ano] = {});
+    Object.entries(campos).forEach(([k, v]) => {
+      if (k === 'nomes') d.nomes = { ...d.nomes, ...v };
+      else if (typeof v === 'object') { d[k] = d[k] || {}; Object.entries(v).forEach(([c, n]) => { d[k][c] = (d[k][c] || 0) + n; }); } else d[k] = (d[k] || 0) + v;
+    });
+  });
+  const os = (data, cli, equip, extra = {}) => m.contabilOS({
+    ExcluidoEm: '', Situacao: 'Concluída', DataExpedicao: data, ConcluidaEm: data + ' 10:00', Tipos: 'Instalação', Total: 100, Paga: 'TRUE',
+    DataPagamento: data, ClienteID: cli, ClienteNome: 'Cliente ' + cli, itens: [{ EquipamentoID: equip }], procedimentos: [], ...extra,
+  }, tiposEquip);
+  somar(null, os('10/11/2026', 'x', 'a'));
+  somar(null, os('10/12/2026', 'x', 'b'));
+  somar(null, os('10/01/2027', 'x', 'a'));
+  somar(null, os('11/01/2027', 'y', 'a', { Situacao: 'Aberta', Paga: 'FALSE' }));
+  const ler = (de, ate) => m.lerPeriodo((a) => docs[a] || null, de, ate);
+  const n = m.numeroDoMes;
+  assert.deepEqual(m.mesDoNumero(n(2026, 12)), { ano: 2026, mes: 12 });
+  assert.deepEqual(m.mesDoNumero(n(2026, 12) + 1), { ano: 2027, mes: 1 });
+  // Dezembro a fevereiro: junta os dois anos, sem novembro; o mesmo cliente conta uma vez.
+  const p = ler(n(2026, 12), n(2027, 2));
+  assert.deepEqual(p.meses, [{ ano: 2026, mes: 12 }, { ano: 2027, mes: 1 }, { ano: 2027, mes: 2 }]);
+  assert.equal(p.total, 2);
+  assert.equal(p.clientesAtendidos, 1);
+  assert.equal(p.faturado, 200);
+  assert.equal(p.qtdOS, 3);
+  assert.deepEqual(p.concluidasMes, [1, 1, 0]);
+  assert.deepEqual(p.pagoMes, [100, 100, 0]);
+  assert.deepEqual(p.naoPagoMes, [0, 100, 0]);
+  assert.deepEqual(p.clientes, [{ id: 'x', nome: 'Cliente x', n: 2 }, { id: 'y', nome: 'Cliente y', n: 1 }]);
+  assert.deepEqual(p.equipamentos, [['Autoclave', 2], ['Compressor', 1]]);
+  assert.equal(m.resumoServicosMes(p, 1), '1 concluído, 1 aberto');
+  // Ano inteiro mais um pedaço do outro; e só um mês.
+  const ano = ler(n(2026, 1), n(2027, 1));
+  assert.equal(ano.total, 3);
+  assert.equal(ano.meses.length, 13);
+  assert.equal(ler(n(2026, 11), n(2026, 11)).total, 1);
+  assert.equal(ler(n(2025, 1), n(2025, 6)).total, 0);
+  // Somar os meses dá o mesmo que o ano inteiro.
+  assert.equal(ler(n(2026, 1), n(2026, 6)).total + ler(n(2026, 7), n(2026, 12)).total, ler(n(2026, 1), n(2026, 12)).total);
+  // OS de antes da versão 119 (sem o mês guardado): ao mudar, só soma o mês novo, sem tirar o que nunca entrou.
+  const nova = os('10/12/2026', 'x', 'b');
+  const { mes: m1, ...servico } = nova.servico;
+  const { mes: m2, ...quantidade } = nova.quantidade;
+  const d = m.deltaEstatisticas({ ...nova, servico, quantidade }, nova);
+  assert.equal(d[2026].total, undefined);
+  assert.deepEqual(d[2026].totalPorMes, { 12: 1 });
+  assert.deepEqual(d[2026].qtdClientePorMes, { '12|x': 1 });
 });
 
 test('data escolhida na folha de concluir ou pagar', () => {

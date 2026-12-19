@@ -238,3 +238,25 @@ test('barra de notificações: cor base coberta pelos fundos escuros', () => {
   assert.equal(r.corSobreposta('#FFFFFF', [[escuro, 0]]), '#FFFFFF');
   assert.equal(r.corSobreposta('#FFFFFF', [[escuro, 2]]), escuro);
 });
+
+test('escala do gráfico de área: maior valor ÷ 4 para baixo, e mais linhas se sobrar espaço', () => {
+  const valores = (max) => [...r.marcasEscala(max).map(r.numeroEscala), r.maximoEscala(max)].join(' · ');
+  const quantidade = (max) => [...r.marcasEscala(max, true), max].join(' · ');
+  assert.equal(valores(6.3), '0 · 1,5 · 3 · 4,5 · 6,3');
+  assert.equal(valores(23.7), '0 · 5,75 · 11,5 · 17,25 · 23,7');
+  assert.equal(valores(48), '0 · 12 · 24 · 36 · 48');
+  assert.equal(valores(2.8), '0 · 0,5 · 1 · 1,5 · 2 · 2,8');
+  assert.equal(valores(1.9), '0 · 0,25 · 0,5 · 0,75 · 1 · 1,25 · 1,5 · 1,9');
+  assert.equal(valores(1.4), '0 · 0,25 · 0,5 · 0,75 · 1 · 1,4');
+  // Conta menor que 0,25: uma casa decimal depois; menor que 0,025, mais uma.
+  assert.equal(valores(0.9), '0 · 0,225 · 0,45 · 0,675 · 0,9');
+  assert.equal(valores(0.8), '0 · 0,2 · 0,4 · 0,6 · 0,8');
+  assert.equal(valores(0.15), '0 · 0,025 · 0,05 · 0,075 · 0,1 · 0,125 · 0,15');
+  assert.equal(valores(0.06), '0 · 0,015 · 0,03 · 0,045 · 0,06');
+  // Quantidade de OS: só números inteiros.
+  assert.equal(quantidade(26), '0 · 6 · 12 · 18 · 26');
+  assert.equal(quantidade(11), '0 · 2 · 4 · 6 · 8 · 11');
+  assert.equal(quantidade(7), '0 · 1 · 2 · 3 · 4 · 5 · 6 · 7');
+  assert.equal(quantidade(3), '0 · 1 · 2 · 3');
+  assert.deepEqual(r.marcasEscala(0), [0]);
+});
