@@ -179,22 +179,33 @@ export function telaEstatisticas({ raiz }) {
       const [de, ate] = intervalo();
       filtro = { modo, de, ate: Math.min(ate, mesAtual()) };
     } else filtro = { ...filtro, modo };
+    const saindo = raiz.querySelector('.campos-periodo');
     redesenhar();
     raiz.querySelector('.chips-periodo .sel').focus({ preventScroll: true });
-    if (modo === 'periodo') descerCampos();
+    if (modo === 'periodo') animarCampos(raiz.querySelector('.campos-periodo'), true);
+    else if (saindo) subirCampos(saindo);
   }
 
-  /** Os campos "De" e "Até" aparecem de cima para baixo, e o resto da página desce junto. */
-  function descerCampos() {
+  /** Ao sair do Período, os campos (que já não fazem parte da tela) voltam só para subir e somem no fim. */
+  function subirCampos(campos) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const campos = raiz.querySelector('.campos-periodo');
+    campos.inert = true;
+    raiz.querySelector('.chips-periodo').after(campos);
+    animarCampos(campos, false).onfinish = () => campos.remove();
+  }
+
+  /** Os campos "De" e "Até" descem de trás dos chips (ou sobem de volta), e o resto da página acompanha. */
+  function animarCampos(campos, descer) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
     const gap = parseFloat(getComputedStyle(campos.parentElement).rowGap) || 0;
-    const opcoes = { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
-    campos.animate([
+    const opcoes = { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: descer ? 'none' : 'forwards' };
+    const ordem = (quadros) => (descer ? quadros : quadros.reverse());
+    const a = campos.animate(ordem([
       { height: '0px', marginTop: -gap + 'px', opacity: 0, overflow: 'hidden' },
       { height: campos.offsetHeight + 'px', marginTop: '0px', opacity: 1, overflow: 'hidden' },
-    ], opcoes);
-    [...campos.children].forEach((c) => c.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], opcoes));
+    ]), opcoes);
+    [...campos.children].forEach((c) => c.animate(ordem([{ transform: 'translateY(-100%)' }, { transform: 'none' }]), opcoes));
+    return a;
   }
 
   function trocarMes(qual) {
