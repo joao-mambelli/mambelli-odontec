@@ -51,13 +51,17 @@ export function telaAjustes({ raiz }) {
   return { pai: 'os' };
 }
 
-function resumoProc(p) {
-  const ond = p.Tipo || 'Geral';
-  const valor = p.ValorPadrao !== '' && p.ValorPadrao !== null && p.ValorPadrao !== undefined
+/** "R$ 90,00 por vez" ou "Sem valor padrão · por vez". */
+function valorProc(p) {
+  return p.ValorPadrao !== '' && p.ValorPadrao !== null && p.ValorPadrao !== undefined
     ? formatarReais(p.ValorPadrao) + ' por ' + textoUnidade(p.Unidade) : 'Sem valor padrão · por ' + textoUnidade(p.Unidade);
+}
+
+/** "Garantia 3 meses · Validade 12 meses" (cada parte só aparece se houver; validade só em procedimento de equipamento). */
+function garantiaValidadeProc(p) {
   const g = Number(p.GarantiaPadraoMeses) || 0;
   const v = p.Tipo ? Number(p.ValidadePadraoMeses) || 0 : 0;
-  return [ond, valor, g ? 'garantia ' + textoMeses(g) : '', v ? 'validade ' + textoMeses(v) : ''].filter(Boolean).join(' · ');
+  return [g ? 'Garantia ' + textoMeses(g) : '', v ? 'Validade ' + textoMeses(v) : ''].filter(Boolean).join(' · ');
 }
 
 /** Rota da lixeira de um grupo de procedimentos (tipo '' = gerais). */
@@ -75,8 +79,9 @@ function cabGrupo(titulo, tipo, href, rotulo) {
 }
 
 function linhaProcedimento(p) {
+  const gv = garantiaValidadeProc(p);
   return `<a href="#/ajustes/procedimento/${esc(p.ID)}" class="linha-agrupada">
-    <div class="linha-agrupada-textos"><span class="t">${esc(p.Nome)}</span><span class="d">${esc(resumoProc(p))}</span></div>
+    <div class="linha-agrupada-textos textos-proc"><span class="t">${esc(p.Nome)}</span><span class="valor">${esc(valorProc(p))}</span>${gv ? `<span class="d">${esc(gv)}</span>` : ''}</div>
     ${icone.seta()}
   </a>`;
 }
@@ -636,7 +641,7 @@ export function telaProcedimentosExcluidos({ busca, raiz }) {
         ${itens.length ? itens.map((p) => `<div class="cartao item-lixeira">
           <div class="item-lixeira-textos">
             <span class="t">${esc(p.Nome)}</span>
-            <span class="d">${esc(resumoProc(p).split(' · ').slice(1).join(' · '))}</span>
+            <span class="d">${esc([valorProc(p), garantiaValidadeProc(p).toLowerCase()].filter(Boolean).join(' · '))}</span>
             <span class="e">Excluído em ${esc(dados.procExcluidoEm(p).slice(0, 10))}</span>
           </div>
           <button type="button" class="btn-restaurar" data-restaurar="${esc(p.ID)}">Restaurar</button>

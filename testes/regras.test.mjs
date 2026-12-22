@@ -279,3 +279,20 @@ test('escala do gráfico de área: maior valor ÷ 4 para baixo, e mais linhas se
   assert.equal(quantidade(3), '0 · 1 · 2 · 3');
   assert.deepEqual(r.marcasEscala(0), [0]);
 });
+
+test('nome do equipamento: marca e modelo sem o tipo', () => {
+  const e = { Tipo: 'AUTOCLAVE', Marca: 'CRISTÓFOLI', Modelo: 'VITALE 21' };
+  assert.equal(r.marcaModelo(e), 'CRISTÓFOLI VITALE 21');
+  assert.equal(r.nomeEquipamento(e), 'AUTOCLAVE CRISTÓFOLI VITALE 21');
+  assert.equal(r.marcaModelo({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: 'VITALE 21' }), 'VITALE 21');
+  assert.equal(r.marcaModelo({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: '' }), '');
+  assert.equal(r.nomeEquipamento({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: '' }), 'AUTOCLAVE');
+});
+
+test('separar o tipo do nome completo (certificados)', () => {
+  assert.deepEqual(r.separarTipo('AUTOCLAVE CRISTÓFOLI VITALE 21', 'AUTOCLAVE'), { tipo: 'AUTOCLAVE', nome: 'CRISTÓFOLI VITALE 21' });
+  assert.deepEqual(r.separarTipo('AUTOCLAVE', 'AUTOCLAVE'), { tipo: 'AUTOCLAVE', nome: '' });
+  // O nome não começa pelo tipo (ou não há tipo): fica inteiro, sem cortar no meio de uma palavra.
+  assert.deepEqual(r.separarTipo('AUTOCLAVES X', 'AUTOCLAVE'), { tipo: '', nome: 'AUTOCLAVES X' });
+  assert.deepEqual(r.separarTipo('OS 1950', ''), { tipo: '', nome: 'OS 1950' });
+});

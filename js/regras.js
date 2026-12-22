@@ -295,7 +295,21 @@ export function modeloDoTipo(nome, tipo = null) {
 }
 
 export function nomeEquipamento(e) {
-  return [e.Tipo, capitalizar(e.Marca), e.Modelo].filter((s) => String(s || '').trim()).join(' ');
+  return [e.Tipo, marcaModelo(e)].filter((s) => String(s || '').trim()).join(' ');
+}
+
+/** Marca e modelo juntos, sem o tipo ('' se o equipamento não tem nenhum dos dois). */
+export function marcaModelo(e) {
+  return [capitalizar(e.Marca), e.Modelo].filter((s) => String(s || '').trim()).join(' ');
+}
+
+/** Nome completo → { tipo, nome } sem o tipo. Se o nome não começa pelo tipo, fica inteiro em nome. */
+export function separarTipo(nomeCompleto, tipo) {
+  const n = String(nomeCompleto || '').trim();
+  const t = String(tipo || '').trim();
+  if (t && n === t) return { tipo: t, nome: '' };
+  if (t && n.startsWith(t + ' ')) return { tipo: t, nome: n.slice(t.length).trim() };
+  return { tipo: '', nome: n };
 }
 
 // ---------- Caixa alta ----------

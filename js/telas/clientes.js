@@ -138,7 +138,7 @@ export function telaClientesExcluidos({ raiz }) {
           return `<div class="cartao item-lixeira">
             <div class="item-lixeira-textos">
               <span class="t">${esc(c.Nome)}</span>
-              <span class="d">${esc(juntos(nEq, nMan))}</span>
+              ${nEq || nMan ? `<span class="d">${esc(juntos(nEq, nMan))}</span>` : ''}
               <span class="e">Excluído em ${esc(String(c.ExcluidoEm).slice(0, 10))}</span>
             </div>
             <button type="button" class="btn-restaurar" data-restaurar="${esc(c.ID)}" data-eq="${nEq}" data-man="${nMan}">Restaurar</button>
@@ -160,11 +160,11 @@ export function telaClientesExcluidos({ raiz }) {
   return { pai: 'clientes' };
 }
 
+/** "2 equipamentos e 1 ordem de serviço excluídos junto" (chamar só quando algo foi junto). */
 function juntos(nEq, nMan, curto = false) {
   const partes = [];
   if (nEq) partes.push(nEq + (nEq === 1 ? ' equipamento' : ' equipamentos'));
   if (nMan) partes.push(nMan + (nMan === 1 ? ' ordem de serviço' : ' ordens de serviço'));
-  if (!partes.length) return 'Só o cliente';
   if (curto) return partes.join(' e ');
   // Concordância: só ordens de serviço → feminino; com equipamento → masculino.
   const feminino = !nEq;

@@ -30,6 +30,9 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 - Validade mostrada como MM/AAAA: vale até o último dia do mês (mês do serviço + N meses).
 - O equipamento só conta a validade de uma OS **enquanto ela está concluída**; reabrir ou excluir a OS devolve a validade anterior; concluir de novo devolve. Estatísticas seguem a mesma regra.
 - Listas mostram equipamentos na validade, vencendo (dias de alerta no Perfil) ou vencidos. O cartão só tem chip quando está vencido ou vencendo; na validade, sem validade e sem serviço ficam só com a linha de prazo (versão 124).
+- Nome do equipamento nos cartões (versão 125; cliente, OS, soma, certificados e equipamentos excluídos): tipo pequeno em verde em cima, marca e modelo em destaque embaixo; sem marca e sem modelo, só o tipo. Títulos de tela, escolha de equipamento e PDFs continuam com o nome numa linha.
+- Quadro no topo da tela do equipamento (versão 125): sem validade, diz só "Último serviço em … (OS …)", para qualquer tipo; sem nenhum serviço concluído, não aparece.
+- Histórico de OS do equipamento (versão 125): nº da OS, situação só quando não concluída, validade, todos os procedimentos (um por linha), data e valor.
 
 ## Tipos de equipamento e certificados
 - Cada tipo liga ou desliga "Gera certificado" (um tipo novo começa desligado); tipo com certificado exige validade. Modelos: Autoclave (só o tipo Autoclave) e Genérico (os demais).
@@ -53,7 +56,7 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 
 ## Lixeiras (exclusão por marca; nada é apagado)
 - Clientes, equipamentos, OS, tipos e procedimentos vão para a lixeira e podem ser restaurados; não há exclusão definitiva.
-- Excluir cliente pergunta se leva junto equipamentos e/ou OS; o que foi junto volta com ele.
+- Excluir cliente pergunta se leva junto equipamentos e/ou OS; o que foi junto volta com ele. Na lixeira, OS e equipamento que foram com o cliente mostram "Excluída/Excluído junto com o cliente" numa linha própria; cliente excluído sozinho não mostra nada a mais (versão 125).
 - Excluir tipo **não** manda os procedimentos dele para a lixeira (a marca antiga `ExcluidoComTipo` é ignorada); equipamentos continuam com o tipo, que some da escolha de equipamento novo. Procedimento com `Ativo: false` (formato antigo) conta como excluído.
 - Nome igual a um item da lixeira é recusado com aviso para restaurar.
 

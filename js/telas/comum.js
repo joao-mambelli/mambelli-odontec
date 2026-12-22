@@ -3,7 +3,7 @@ import * as dados from '../dados.js';
 import { esc, chip, icone, registrarPopup, abrirFolha } from '../ui.js';
 import { numeroDoMes, mesDoNumero } from '../modelo.js';
 import {
-  dataServico, validaAteMesAno, seloStatus, nomeEquipamento, textoIdentificacao, formatarMesAno, formatarReais,
+  dataServico, validaAteMesAno, seloStatus, marcaModelo, textoIdentificacao, formatarMesAno, formatarReais,
   valorItem, textoFabricacao,
   lerDataIso, fimGarantia, formatarData, textoMeses, OPCOES_GARANTIA, textoGarantia, lerGarantia,
 } from '../regras.js';
@@ -16,26 +16,29 @@ export function prazo(s) {
   return 'Nenhuma OS concluída';
 }
 
-/** Cartão de equipamento (lista principal mostra o cliente; a tela do cliente não). */
-export function cartaoEquipamento(e, s, { comCliente = true } = {}) {
+/** Tipo pequeno em cima e marca/modelo em destaque embaixo; sem marca nem modelo, só o tipo. */
+export function tipoENome(tipo, nome, classeNome = 'nome') {
+  return (tipo ? `<span class="tipo-equip">${esc(tipo)}</span>` : '') + (nome ? `<span class="${classeNome}">${esc(nome)}</span>` : '');
+}
+
+/** Cartão de equipamento da tela do cliente. */
+export function cartaoEquipamento(e, s) {
   const st = seloStatus(s);
   const ident = textoIdentificacao(e.NumeroSerie);
-  const titulo = comCliente ? dados.nomeCliente(e.ClienteID) : nomeEquipamento(e);
-  const linha2 = comCliente ? [nomeEquipamento(e), ident].filter(Boolean).join(' · ') : ident;
+  const nome = marcaModelo(e);
   return `<a href="#/equipamento/${esc(e.ID)}" class="cartao cartao-lista">
     <div class="linha-topo">
-      <span class="nome">${esc(titulo)}</span>
+      <span class="tipo-equip">${esc(e.Tipo)}</span>
       ${st ? `<span class="selo ${st.classe}">${esc(st.texto)}</span>` : ''}
     </div>
-    ${linha2 ? `<span class="sub">${esc(linha2)}</span>` : ''}
-    <span class="sub-peq">${esc(prazo(s))}</span>
+    ${nome ? `<span class="nome">${esc(nome)}</span>` : ''}
+    <span class="sub-peq">${ident ? esc(ident) + ' · ' : ''}<span class="sem-quebra">${esc(prazo(s))}</span></span>
   </a>`;
 }
 
-export function linhaValidade(item, os) {
+export function linhaValidade(item) {
   const ate = validaAteMesAno(item);
-  if (!ate) return '';
-  return 'Válido até ' + ate + (os && os.Origem === 'Importado' ? ' · importado da planilha antiga (só mês e ano)' : '');
+  return ate ? 'Válido até ' + ate : '';
 }
 
 /** "Bivolt · fabricado em 03/2019" */
@@ -138,18 +141,21 @@ export function linhaGarantia(item) {
 
 /** Cartão do histórico do equipamento: um serviço numa OS; abre a OS. */
 export function itemHistorico({ item, os }) {
-  let validade = String(item.RenovaValidade).toUpperCase() === 'TRUE' ? linhaValidade(item, os) : '';
-  // OS aberta ou reaberta: a validade só passa a valer quando a OS for concluída.
-  if (validade && os.Situacao !== 'Concluída') validade += ' · vale ao concluir a OS';
+  const validade = String(item.RenovaValidade).toUpperCase() === 'TRUE' ? linhaValidade(item) : '';
   const data = dataServico(item, os);
   const procs = dados.procsDaOS(os.ID).filter((p) => p.ItemID === item.ID);
-  const det = ['OS ' + os.Numero, os.Situacao !== 'Concluída' ? os.Situacao.toLowerCase() : '',
-    procs.map((p) => p.Nome).slice(0, 3).join(', '), formatarReais(valorItem(item, procs))].filter(Boolean).join(' · ');
   return `<a href="#/os/${esc(os.ID)}" class="cartao item-hist" aria-label="OS ${esc(os.Numero)}, ${esc(data)}">
     <div class="item-hist-textos">
-      <span class="t">${esc(data)}</span>
+      <div class="linha-topo">
+        <span class="t">OS ${esc(os.Numero)}</span>
+        ${os.Situacao !== 'Concluída' ? `<span class="selo st-aberta">${esc(os.Situacao)}</span>` : ''}
+      </div>
       ${validade ? `<span class="v">${esc(validade)}</span>` : ''}
-      <span class="d">${esc(det)}</span>
+      ${procs.length ? `<div class="item-hist-procs">${procs.map((p) => `<span class="p">${esc(p.Nome)}</span>`).join('')}</div>` : ''}
+      <div class="linha-topo">
+        <span class="d">${esc(data)}</span>
+        <span class="valor">${esc(formatarReais(valorItem(item, procs)))}</span>
+      </div>
     </div>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#56605B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
   </a>`;

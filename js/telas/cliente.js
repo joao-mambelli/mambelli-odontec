@@ -3,8 +3,8 @@ import * as dados from '../dados.js';
 import { executar } from '../acoes.js';
 import { tentar } from '../app.js';
 import { esc, icone, cabecalho, aviso, pegarAviso } from '../ui.js';
-import { telefoneInternacional, lerData, nomeEquipamento, textoIdentificacao, listaSeparada } from '../regras.js';
-import { cartaoEquipamento, redesenharMantendo } from './comum.js';
+import { telefoneInternacional, lerData, marcaModelo, textoIdentificacao, listaSeparada } from '../regras.js';
+import { cartaoEquipamento, tipoENome, redesenharMantendo } from './comum.js';
 import { cartaoOS } from './os-lista.js';
 
 function naoEncontrado(raiz) {
@@ -94,7 +94,7 @@ export function telaCliente({ id, raiz }) {
             ${excluido ? '' : `<a href="#/cliente/${esc(id)}/novo-equipamento" class="btn-peq">${icone.mais(16)}Adicionar</a>`}
           </div>
         </div>
-        ${equips.length ? equips.map(({ e, s }) => cartaoEquipamento(e, s, { comCliente: false })).join('') : '<p class="vazio vazio-peq">Nenhum equipamento cadastrado.</p>'}
+        ${equips.length ? equips.map(({ e, s }) => cartaoEquipamento(e, s)).join('') : '<p class="vazio vazio-peq">Nenhum equipamento cadastrado.</p>'}
       </section>
       <section aria-label="Ordens de serviço do cliente" class="secao-lista">
         <div class="secao-cab"><h2>Ordens de serviço <span class="contagem">(${ordens.length})</span></h2></div>
@@ -131,9 +131,10 @@ export function telaEquipamentosExcluidos({ id, raiz }) {
           const detalhe = [textoIdentificacao(e.NumeroSerie), n + (n === 1 ? ' OS' : ' OS') + ' no histórico'].filter(Boolean).join(' · ');
           return `<div class="cartao item-lixeira">
             <div class="item-lixeira-textos">
-              <span class="t">${esc(nomeEquipamento(e))}</span>
+              ${tipoENome(e.Tipo, marcaModelo(e), 't')}
               <span class="d">${esc(detalhe)}</span>
-              <span class="e">Excluído em ${esc(String(e.ExcluidoEm).slice(0, 10))}${e.ExcluidoComCliente ? ' (junto com o cliente)' : ''}</span>
+              <span class="e">Excluído em ${esc(String(e.ExcluidoEm).slice(0, 10))}</span>
+              ${e.ExcluidoComCliente ? '<span class="e">Excluído junto com o cliente</span>' : ''}
             </div>
             <button type="button" class="btn-restaurar" data-restaurar="${esc(e.ID)}">Restaurar</button>
           </div>`;

@@ -13,7 +13,8 @@ import { tentar } from '../app.js';
 import {
   esc, icone, cabecalho, abrirFolha, mostrarErro, mostrarCarregando, esconderCarregando, registrarPopup,
 } from '../ui.js';
-import { ehImportada } from '../regras.js';
+import { ehImportada, separarTipo } from '../regras.js';
+import { tipoENome } from './comum.js';
 import { situacaoDocumento, gerarDocumento } from '../gerar-pdf.js';
 
 const ICONE_CERT = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F5F5F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path d="M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5"/></svg>';
@@ -32,11 +33,12 @@ export function dataHora(iso) {
 
 const NOME_DOC = { via: 'Via da OS', certificados: 'Certificados' };
 
-/** Linha de um arquivo: ícone, nome e detalhe, e o Abrir à direita. */
-function linha(iconeHtml, titulo, detalhe, abrirAttrs) {
+/** Linha de um arquivo: ícone, nome e detalhe, e o Abrir à direita. tipo: tipo do equipamento (certificados), numa linha própria. */
+function linha(iconeHtml, titulo, detalhe, abrirAttrs, tipo = '') {
+  const partes = separarTipo(titulo, tipo);
   return `<div class="arq-linha">
     <div class="arquivo-icone">${iconeHtml}</div>
-    <div class="arquivo-textos"><span class="t">${esc(titulo)}</span>${detalhe ? `<span class="d">${esc(detalhe)}</span>` : ''}</div>
+    <div class="arquivo-textos">${tipoENome(partes.tipo, partes.nome, 't')}${detalhe ? `<span class="d">${esc(detalhe)}</span>` : ''}</div>
     <button type="button" class="btn-peq btn-abrir" ${abrirAttrs} aria-label="Abrir ${esc(titulo)}">${ICONE_OLHO}Abrir</button>
   </div>`;
 }
@@ -96,7 +98,7 @@ export function secaoArquivos(c) {
       ${tituloSecao('tit-cert', titulo, 'certificados', os.ID, !!cert.ultimo)}
       <div class="cartao arq-cartao">
         ${cert.modificado ? faixa('Houve modificações depois do último compartilhamento, em ' + dataHora(cert.ultimo.em) + '.') : ''}
-        ${lista.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="certificados" data-item="${esc(x.itemId)}"`)).join('')}
+        ${lista.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="certificados" data-item="${esc(x.itemId)}"`, x.tipo)).join('')}
         ${botaoCompartilhar(n > 1 ? `Compartilhar os ${n} certificados` : 'Compartilhar', 'certificados', cert.modificado)}
       </div>
     </section>`);
@@ -260,7 +262,7 @@ export function telaHistorico({ id, parte, raiz }) {
         const titulo = dataHora(v.em);
         const linhas = documento === 'via'
           ? linha(ICONE_DOC, 'OS ' + v.entrada.os.Numero, 'PDF', `data-abrir="${i}"`)
-          : v.entrada.certificados.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="${i}" data-item="${esc(x.itemId)}"`)).join('');
+          : v.entrada.certificados.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="${i}" data-item="${esc(x.itemId)}"`, x.tipo)).join('');
         const n = documento === 'via' ? 1 : v.entrada.certificados.length;
         return `<section aria-labelledby="hist-${i}" class="secao-lista">
           <h2 id="hist-${i}" class="secao-titulo">${esc(titulo)}</h2>

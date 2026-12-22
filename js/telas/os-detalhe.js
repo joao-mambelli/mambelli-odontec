@@ -4,11 +4,11 @@ import { executar } from '../acoes.js';
 import { tentar, ir } from '../app.js';
 import { esc, icone, chip, cabecalho, aviso, pegarAviso, abrirFolha, avisarNaProxima, mostrarErro } from '../ui.js';
 import {
-  nomeEquipamento, textoIdentificacao, valorItem, lerData, formatarData, validaAteMesAno, valorProcedimento, textoQuantidade, formatarReais,
+  marcaModelo, textoIdentificacao, valorItem, lerData, formatarData, validaAteMesAno, valorProcedimento, textoQuantidade, formatarReais,
   totaisOS, pagamentoOS, tiposDaOS, temCustomizado, numero, semValor, listaSeparada,
   lerGarantia, fimGarantia, textoMeses, dataIso, hojeMeioDia,
 } from '../regras.js';
-import { redesenharMantendo } from './comum.js';
+import { redesenharMantendo, tipoENome } from './comum.js';
 import { secaoArquivos, ligarArquivos } from './arquivos.js';
 import { selosOS, seloPagamento } from './os-lista.js';
 
@@ -73,12 +73,15 @@ export function linhaProc(p, riscado = false, depois = '', href = '', dataBase =
 /** Linha final "Total" de uma lista de procedimentos. */
 export const linhaTotal = (valor) => `<div class="linha-proc linha-proc-total"><span>Total</span><span class="sem-quebra">${reais(valor)}</span></div>`;
 
-/** Cartão "Soma dos equipamentos": [{ nome, valor }] e o total. */
+/** Tipo e marca/modelo do equipamento de um item da OS (equipamento que não existe mais: "Equipamento"). */
+const partesNome = (e) => (e ? { tipo: e.Tipo, nome: marcaModelo(e) } : { tipo: '', nome: 'Equipamento' });
+
+/** Cartão "Soma dos equipamentos": [{ equipamento, valor }] e o total. */
 export function cartaoSomaEquip(lista, total) {
   return `<div class="cartao bloco-item">
     <h3 class="tit-procs tit-soma">Soma dos equipamentos</h3>
     <div class="lista-procs">
-      ${lista.map((x) => `<div class="linha-proc"><span class="linha-proc-textos"><span class="t">${esc(x.nome)}</span></span><span class="sem-quebra">${reais(x.valor)}</span></div>`).join('')}
+      ${lista.map((x) => `<div class="linha-proc"><span class="linha-proc-textos">${tipoENome(partesNome(x.equipamento).tipo, partesNome(x.equipamento).nome, 't')}</span><span class="sem-quebra">${reais(x.valor)}</span></div>`).join('')}
       ${linhaTotal(total)}
     </div>
   </div>`;
@@ -158,8 +161,9 @@ export function telaOS({ id, raiz }) {
             const validade = marcado(item.RenovaValidade) && ate ? 'Válido até ' + ate : marcado(item.RenovaValidade) ? '' : 'Sem renovação de validade';
             const ident = e ? textoIdentificacao(e.NumeroSerie) : '';
             const data = dataComDia(item.Data);
+            const { tipo, nome } = partesNome(e);
             return `<div class="cartao bloco-item">
-              <a href="#/equipamento/${esc(item.EquipamentoID)}" class="nome nome-equip">${esc(e ? nomeEquipamento(e) : 'Equipamento')}</a>
+              <a href="#/equipamento/${esc(item.EquipamentoID)}" class="link-equip${nome ? '' : ' so-tipo'}">${tipoENome(tipo, nome, 'nome nome-equip')}</a>
               ${ident ? `<span class="ident-equip">${esc(ident)}</span>` : ''}
               ${data ? `<span class="sub-peq">Executado em ${esc(data)}</span>` : ''}
               ${validade ? `<span class="sub-peq ${ate ? 'texto-ok' : ''}">${esc(validade)}</span>` : ''}
@@ -172,7 +176,7 @@ export function telaOS({ id, raiz }) {
               </div>
             </div>`;
           }).join('')}
-          ${itens.length > 1 ? cartaoSomaEquip(itens.map(({ item, procs, equipamento: e }) => ({ nome: e ? nomeEquipamento(e) : 'Equipamento', valor: valorItem(item, procs) })), tot.equipamentos) : ''}
+          ${itens.length > 1 ? cartaoSomaEquip(itens.map(({ item, procs, equipamento: e }) => ({ equipamento: e, valor: valorItem(item, procs) })), tot.equipamentos) : ''}
         </section>` : ''}
         ${gerais.length ? `<section aria-labelledby="tit-ger" class="secao-lista">
           <h2 id="tit-ger" class="secao-titulo">Procedimentos gerais <span class="mudo">(${gerais.length})</span></h2>

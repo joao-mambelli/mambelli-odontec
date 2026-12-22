@@ -148,6 +148,8 @@ button:disabled { cursor: default; opacity: 0.5; }
 .cartao-lista { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; color: var(--texto); }
 .linha-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .nome { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+/* Tipo do equipamento, pequeno, acima da marca e do modelo. */
+.tipo-equip { min-width: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: var(--primaria); overflow-wrap: anywhere; }
 .sub { font-size: 0.8125rem; color: var(--mudo); }
 .sub-peq { font-size: 0.75rem; color: var(--mudo); }
 .tipos-os { hyphens: manual; overflow-wrap: break-word; }
@@ -265,6 +267,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 .cartao-status-textos { display: flex; flex-direction: column; gap: 2px; }
 .cartao-status .t { font-size: 0.9375rem; font-weight: 700; }
 .cartao-status .d { font-size: 0.8125rem; }
+.status-simples .t { font-size: 0.875rem; font-weight: 600; }
 .status-ok { background: var(--verde-claro); color: var(--primaria-escura); }
 .status-vencendo { background: #FDF1E0; color: #7F3D05; }
 .status-vencida { background: #FDECEA; color: #8A1F16; }
@@ -292,10 +295,15 @@ button:disabled { cursor: default; opacity: 0.5; }
 .btn-lixeira { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--borda); background: #FFFFFF; color: var(--mudo); display: flex; align-items: center; justify-content: center; }
 .btn-peq { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borda); background: #FFFFFF; display: flex; align-items: center; gap: 6px; font-size: 0.8125rem; font-weight: 600; color: var(--primaria); white-space: nowrap; }
 .btn-perigo-peq { flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--perigo-borda); background: #FFFFFF; color: var(--perigo); display: flex; align-items: center; justify-content: center; padding: 0; }
-.item-hist { border-radius: 12px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--texto); text-decoration: none; }
+.item-hist { border-radius: 12px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--texto); text-decoration: none; }
 .item-hist svg { flex-shrink: 0; }
-.item-hist-textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.item-hist-textos .t { font-size: 0.875rem; font-weight: 600; }
+.item-hist-textos { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.item-hist-textos .linha-topo { align-items: center; }
+.item-hist-textos .t { font-size: 0.9375rem; font-weight: 600; }
+.item-hist-textos .valor { font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
+.item-hist-procs { display: flex; flex-direction: column; gap: 2px; }
+.item-hist-procs .p { display: flex; gap: 6px; font-size: 0.8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.item-hist-procs .p::before { content: "·" / ""; font-weight: 700; }
 .item-hist-textos .v { font-size: 0.8125rem; font-weight: 500; color: var(--primaria-escura); }
 .item-hist-textos .d { font-size: 0.75rem; color: var(--mudo); line-height: 1.35; overflow-wrap: anywhere; }
 .item-hist-botoes { display: flex; gap: 6px; flex-shrink: 0; }
@@ -305,6 +313,9 @@ button:disabled { cursor: default; opacity: 0.5; }
 .item-lixeira-textos .t { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .item-lixeira-textos .d { font-size: 0.8125rem; color: var(--mudo); }
 .item-lixeira-textos .e { font-size: 0.75rem; color: var(--mudo); }
+.os-excluida { gap: 8px; }
+.os-excluida-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cartao-lista .os-excluida-fim { align-items: flex-end; }
 .btn-restaurar { flex-shrink: 0; min-height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--borda); background: #FFFFFF; color: var(--primaria); font-size: 0.8125rem; font-weight: 600; }
 
 /* ---------- Botões grandes ---------- */
@@ -575,6 +586,8 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .linha-agrupada > svg { flex: none; }
 .linha-agrupada-textos .t { font-size: 0.9375rem; font-weight: 600; }
 .linha-agrupada-textos .d { font-size: 0.75rem; color: var(--mudo); line-height: 1.35; }
+.textos-proc { gap: 4px; }
+.textos-proc .valor { font-size: 0.8125rem; font-weight: 500; }
 .selo-texto { flex-shrink: 0; font-size: 0.625rem; font-weight: 700; letter-spacing: .04em; color: var(--primaria-escura); background: var(--verde-claro); border-radius: 6px; padding: 3px 6px; }
 .linha-switch { width: 100%; min-height: 52px; border-radius: 12px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; font-size: 0.9375rem; font-weight: 600; color: var(--texto); text-align: left; }
 .switch { width: 46px; height: 28px; border-radius: 14px; background: #C9CFCB; display: flex; align-items: center; justify-content: flex-start; padding: 3px; transition: background .15s; }
@@ -643,7 +656,11 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .cartao-item { width: 100%; text-align: left; font: inherit; color: var(--texto); padding: 12px 14px; display: flex; align-items: center; gap: 10px; }
 .cartao-item-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .bloco-item { padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; }
-.bloco-item .nome { color: var(--texto); text-decoration: underline; text-decoration-color: var(--borda); }
+.link-equip { position: relative; min-width: 0; align-self: flex-start; display: flex; flex-direction: column; gap: 5px; text-decoration: none; }
+.link-equip .nome { color: var(--texto); }
+a.link-equip .nome, a.link-equip.so-tipo .tipo-equip { text-decoration: underline; text-decoration-color: var(--borda); }
+/* Só o tipo é uma linha baixa: a área de toque passa um pouco dela. */
+a.link-equip.so-tipo::after { content: ""; position: absolute; inset: -12px -14px -6px; }
 .lista-procs { display: flex; flex-direction: column; }
 .cartao.lista-procs { padding: 4px 14px; }
 .linha-proc { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--divisa); font-size: 0.875rem; }

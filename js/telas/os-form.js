@@ -20,12 +20,12 @@ import { tentar, ir, voltar } from '../app.js';
 import { esc, icone, cabecalho, chip, abrirFolha, mostrarErro, avisarNaProxima, foto } from '../ui.js';
 import {
   dataIso, hojeMeioDia, lerDataIso, lerData, validadeMesAno, listaSeparada, valorDigitadoValido, numeroValor,
-  formatarReais, nomeEquipamento, textoIdentificacao, textoSugerido, textoComOS, semValor,
+  formatarReais, nomeEquipamento, marcaModelo, textoIdentificacao, textoSugerido, textoComOS, semValor,
   valorItem, totaisOS, trocarCampos, ETIQUETAS_TEXTO, textoUnidade, valorProcedimento, temCustomizado, fimGarantia, formatarData,
   lerGarantia, maiusculas, voltarCampos, textoMeses,
 } from '../regras.js';
 import {
-  escolhaValidade, ligarValidade, escolhaGarantia, ligarGarantia, estadoGarantia, redesenharMantendo,
+  escolhaValidade, ligarValidade, escolhaGarantia, ligarGarantia, estadoGarantia, redesenharMantendo, tipoENome,
 } from './comum.js';
 import { linhaProc as linhaProcOS, linhaTotal, cartaoSomaEquip, confirmarExcluirOS, rotulado } from './os-detalhe.js';
 
@@ -189,7 +189,7 @@ export function telaFormOS({ raiz }) {
     const meses = validadeDoItem(it);
     const validade = meses ? (d ? 'Válido até ' + validadeMesAno(d, meses) : '') : 'Sem renovação de validade';
     return `<button type="button" class="cartao bloco-item bloco-item-botao" data-item="${i}" aria-label="${esc(nomeEquipamento(e))}: ver e editar">
-      <span class="linha-topo"><span class="nome nome-equip">${esc(nomeEquipamento(e))}</span>${icone.seta()}</span>
+      <span class="linha-topo"><span class="link-equip">${tipoENome(e.Tipo, marcaModelo(e), 'nome nome-equip')}</span>${icone.seta()}</span>
       ${ident ? `<span class="ident-equip">${esc(ident)}</span>` : ''}
       ${d ? `<span class="sub-peq">Executado em ${esc(formatarData(d))}</span>` : ''}
       ${validade ? `<span class="sub-peq ${meses ? 'texto-ok' : ''}">${esc(validade)}</span>` : ''}
@@ -242,7 +242,7 @@ export function telaFormOS({ raiz }) {
           ${r.itens.map(cartaoItem).join('')}
           ${r.itens.length > 1 ? cartaoSomaEquip(r.itens.map((it) => {
             const conta = itemParaConta(it);
-            return { nome: nomeEquipamento(dados.equipamento(it.EquipamentoID)), valor: valorItem(conta.item, conta.procs) };
+            return { equipamento: dados.equipamento(it.EquipamentoID), valor: valorItem(conta.item, conta.procs) };
           }), tot.equipamentos) : ''}
           <button type="button" class="btn-adicionar-grande" data-add-equip ${r.ClienteID ? '' : 'disabled'}>${icone.mais(20)}Adicionar equipamento</button>
         </section>

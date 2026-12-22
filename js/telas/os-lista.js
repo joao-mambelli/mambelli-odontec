@@ -242,6 +242,34 @@ export function telaOrdens({ raiz }) {
   return { pai: 'os' };
 }
 
+/** Cartão da lixeira, parecido com o da lista: número e selos; cliente e resumo com o Restaurar; datas e valor. */
+function cartaoOSExcluida(o) {
+  const resumo = resumoOS(o);
+  const tipos = tiposDaOS(o).join(', ');
+  return `<div class="cartao cartao-lista os-excluida">
+    <div class="linha-topo">
+      <strong class="forte texto">OS ${esc(o.Numero || '—')}</strong>
+      ${selosOS(o)}
+    </div>
+    <div class="linha-topo">
+      <div class="os-excluida-textos">
+        <span class="nome">${esc(o.ClienteNome)}</span>
+        ${resumo ? `<span class="sub-peq">${esc(resumo)}</span>` : ''}
+        ${tipos ? `<span class="sub-peq tipos-os">${esc(tipos)}</span>` : ''}
+      </div>
+      <button type="button" class="btn-restaurar" data-restaurar="${esc(o.ID)}">Restaurar</button>
+    </div>
+    <div class="linha-topo os-excluida-fim">
+      <div class="os-excluida-textos">
+        ${o.DataExpedicao ? `<span class="sub-peq">Expedição ${esc(o.DataExpedicao)}</span>` : ''}
+        <span class="sub-peq">Excluída em ${esc(String(o.ExcluidoEm).slice(0, 10))}</span>
+        ${o.ExcluidoComCliente ? '<span class="sub-peq">Excluída junto com o cliente</span>' : ''}
+      </div>
+      <span class="forte sem-quebra">${esc(formatarReais(numero(o.Total)))}</span>
+    </div>
+  </div>`;
+}
+
 export function telaOSExcluidas({ raiz }) {
   let avisoTexto = '';
 
@@ -252,15 +280,7 @@ export function telaOSExcluidas({ raiz }) {
       <p class="intro">Restaurar traz a OS de volta como estava.</p>
       ${aviso(avisoTexto)}
       <main class="lista">
-        ${itens.length ? itens.map((o) => `<div class="cartao item-lixeira">
-          <div class="item-lixeira-textos">
-            <span class="t">OS ${esc(o.Numero)} · ${esc(o.Situacao)}</span>
-            <span class="d">${esc(o.ClienteNome)}</span>
-            <span class="d">${esc([tiposDaOS(o).join(', '), resumoOS(o), formatarReais(numero(o.Total)), o.DataExpedicao].filter(Boolean).join(' · '))}</span>
-            <span class="e">Excluída em ${esc(String(o.ExcluidoEm).slice(0, 10))}${o.ExcluidoComCliente ? ' (junto com o cliente)' : ''}</span>
-          </div>
-          <button type="button" class="btn-restaurar" data-restaurar="${esc(o.ID)}">Restaurar</button>
-        </div>`).join('') : '<p class="vazio">Nenhuma OS excluída.</p>'}
+        ${itens.length ? itens.map(cartaoOSExcluida).join('') : '<p class="vazio">Nenhuma OS excluída.</p>'}
       </main>
     </div>`;
     raiz.querySelectorAll('[data-restaurar]').forEach((b) => b.addEventListener('click', async () => {

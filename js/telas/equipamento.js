@@ -9,7 +9,10 @@ function naoEncontrado(raiz, texto) {
   return { pai: 'clientes' };
 }
 
-/** Cartão grande do status, no topo da tela do equipamento. */
+/**
+ * Cartão grande do status, no topo da tela do equipamento. Sem validade, diz só quando foi o último serviço;
+ * sem nenhum serviço concluído, null (o cartão não aparece).
+ */
 function cartaoStatus(e, s, comCert) {
   const nome = comCert ? 'Certificado' : 'Manutenção';
   const ultima = s.ultima ? 'último serviço em ' + dataServico(s.ultima.item, s.ultima.os) + ' (OS ' + s.ultima.os.Numero + ')' : '';
@@ -24,11 +27,10 @@ function cartaoStatus(e, s, comCert) {
       return { classe: 'status-ok', icone: icone.ok(), titulo: nome + ' na validade',
         texto: 'Válido até ' + formatarMesAno(s.fim) + ' · ' + ultima };
     case 'semvalidade':
-      return { classe: 'status-neutro', icone: icone.relogio(), titulo: 'Sem validade',
-        texto: capitalizar(ultima) + (comCert ? ' · serviço sem validade' : ' · não gera certificado') };
+      return { classe: 'status-neutro status-simples', icone: icone.relogio(), titulo: 'Último serviço em ' + dataServico(s.ultima.item, s.ultima.os),
+        os: '(OS ' + s.ultima.os.Numero + ')', texto: '' };
     default:
-      return { classe: 'status-neutro', icone: icone.relogio(), titulo: 'Nenhuma OS concluída',
-        texto: '' };
+      return null;
   }
 }
 
@@ -52,10 +54,10 @@ export function telaEquipamento({ id, raiz }) {
           <h1 class="titulo-grande">${esc(nomeEquipamento(e))}</h1>
         </div>
         ${aviso(avisoTexto)}
-        <div class="cartao-status ${st.classe}">
+        ${st ? `<div class="cartao-status ${st.classe}">
           ${st.icone}
-          <div class="cartao-status-textos"><span class="t">${esc(st.titulo)}</span>${st.texto ? `<span class="d">${esc(st.texto)}</span>` : ''}</div>
-        </div>
+          <div class="cartao-status-textos"><span class="t">${esc(st.titulo)}${st.os ? ` <span class="sem-quebra">${esc(st.os)}</span>` : ''}</span>${st.texto ? `<span class="d">${esc(st.texto)}</span>` : ''}</div>
+        </div>` : ''}
         ${excluido ? '' : `<a href="#/os/nova?cliente=${esc(e.ClienteID)}&equip=${esc(id)}" class="btn btn-primario btn-icone">${icone.mais(20)}<span>Nova OS com este equipamento</span></a>`}
         <section aria-label="Dados do equipamento" class="cartao tabela">
           <div class="tab-linha"><span>Tipo</span><span>${esc(e.Tipo)}</span></div>
