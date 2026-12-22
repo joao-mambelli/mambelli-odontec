@@ -436,8 +436,7 @@ export function telaTipo({ id, busca, raiz }) {
   const estado = novo
     ? { nome: '', cert: false, texto: maiusculas(TEXTO_MODELO_PADRAO) }
     : {
-      // Com equipamentos o nome fica travado e não muda (nem para caixa alta).
-      nome: qtd ? original.Nome : maiusculas(original.Nome),
+      nome: maiusculas(original.Nome),
       cert: original.GeraCertificado,
       texto: maiusculas(original.TextoModelo || TEXTO_MODELO_PADRAO),
     };
@@ -456,13 +455,10 @@ export function telaTipo({ id, busca, raiz }) {
       ${cabecalho(novo ? 'Novo tipo de equipamento' : 'Editar tipo de equipamento', { voltar: doCadastro ? 'Voltar para o cadastro do equipamento' : 'Voltar' })}
       <main class="conteudo form">
         <h1 class="titulo-grande">${novo ? 'Novo tipo' : 'Editar tipo'}</h1>
-        ${qtd ? `<div class="grupo">
-          <span class="rot">Nome</span>
-          <div class="campo-travado">${icone.cadeado()}${esc(estado.nome)}</div>
-        </div>` : `<div class="grupo">
+        <div class="grupo">
           <label for="nome" class="rot">Nome do tipo</label>
           <input id="nome" class="campo maiusc" type="text" placeholder="Nome do tipo" value="${esc(estado.nome)}" autocomplete="off" data-obrig>
-        </div>`}
+        </div>
         <div class="grupo">
           <button type="button" class="cartao linha-switch" role="switch" aria-checked="${estado.cert}" data-cert>
             <span>Gerar certificado</span>
@@ -495,7 +491,7 @@ export function telaTipo({ id, busca, raiz }) {
     </div>`;
 
     const nome = raiz.querySelector('#nome');
-    if (nome) nome.addEventListener('input', () => {
+    nome.addEventListener('input', () => {
       estado.nome = nome.value;
       const ex = raiz.querySelector('[data-exemplo]');
       if (ex) ex.textContent = exemplo();
@@ -533,10 +529,27 @@ export function telaTipo({ id, busca, raiz }) {
     raiz.querySelector('[data-salvar]').addEventListener('click', salvar);
   }
 
-  async function salvar() {
-    const nome = qtd ? estado.nome.trim() : maiusculas(estado.nome).trim();
+  function salvar() {
+    let nome = maiusculas(estado.nome).trim();
     if (!nome) return mostrarErro('Escreva o nome do tipo.', 'Falta o nome');
     if (estado.cert && !estado.texto.trim()) return mostrarErro('Escreva o texto modelo do certificado.', 'Falta o texto');
+    // Nome não mexido: fica como está gravado (passar para caixa alta seria renomear).
+    if (!novo && nome === maiusculas(original.Nome).trim()) nome = original.Nome;
+    if (qtd && nome !== original.Nome) return confirmarNome(nome);
+    return gravar(nome);
+  }
+
+  function confirmarNome(nome) {
+    const f = abrirFolha(`<h2 id="tit-renomear-tipo" class="folha-titulo">Trocar o nome para ${esc(nome)}?</h2>
+      <p class="folha-texto">O nome ${esc(original.Nome)} será trocado em todos os equipamentos, procedimentos, OS e estatísticas.</p>
+      <p class="folha-texto">Os textos dos certificados já feitos não mudam.</p>
+      <button type="button" class="btn btn-primario" data-sim>Trocar o nome</button>
+      <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-renomear-tipo' });
+    f.el.querySelector('[data-nao]').addEventListener('click', f.fechar);
+    f.el.querySelector('[data-sim]').addEventListener('click', () => { f.fechar(); gravar(nome); });
+  }
+
+  async function gravar(nome) {
     const tipo = {
       Nome: nome,
       GeraCertificado: estado.cert,

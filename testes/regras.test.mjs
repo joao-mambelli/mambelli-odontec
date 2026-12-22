@@ -191,6 +191,19 @@ test('garantia: 4 opções prontas, "Sem garantia" é 0 e vazio não conta', () 
   assert.equal(r.textoGarantia(6), '6 meses');
 });
 
+test('tipo renomeado: renovação com o nome novo e arte do Autoclave mantida', () => {
+  const hist = [item({ Texto: 'EQUIPAMENTO: SELADORA X, DAS SELADORAS. OS 10.' })];
+  const sug = (tipo) => r.maiusculas(r.textoSugerido({ Tipo: tipo.Nome }, hist, tipo).texto);
+  assert.equal(sug({ Nome: 'TERMOSSELADORA', NomesAntigos: ['SELADORA'] }), 'EQUIPAMENTO: TERMOSSELADORA X, DAS SELADORAS. OS [OS].');
+  // O nome novo contém o antigo: não repete onde já está certo.
+  const t = { Nome: 'SELADORA A VÁCUO', NomesAntigos: ['SELADORA'] };
+  assert.equal(r.maiusculas(r.atualizarNomeTipo('SELADORA A VÁCUO E SELADORA', t)), 'SELADORA A VÁCUO E SELADORA A VÁCUO');
+  assert.equal(r.atualizarNomeTipo('Seladora', { Nome: 'X' }), 'Seladora');
+  assert.equal(r.modeloDoTipo('AUTOCLAVE'), 'Autoclave');
+  assert.equal(r.modeloDoTipo('ESTERILIZADOR'), 'Genérico');
+  assert.equal(r.modeloDoTipo('ESTERILIZADOR', { ModeloCertificado: 'Autoclave' }), 'Autoclave');
+});
+
 test('caixa alta: texto do certificado com etiquetas em maiúsculas', () => {
   assert.equal(r.maiusculas('rua são joão, nº 5'), 'RUA SÃO JOÃO, Nº 5');
   assert.equal(r.maiusculas(null), '');

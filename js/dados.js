@@ -84,7 +84,19 @@ function mudou(origem) { if (origem === 'acao') versao += 1; ouvintesMudanca.for
 
 const mapaDe = (colecao) => (colecao === 'clientes' ? clientes : colecao === 'equipamentos' ? equipamentos : ordens);
 
+/**
+ * Equipamento lido com um nome que o tipo já teve (cópia antiga na memória, ou gravação feita sem internet em outro
+ * aparelho antes de o tipo ser renomeado): fica com o nome de agora.
+ */
+export function comTipoAtual(e) {
+  if (!e || !e.Tipo || tipo(e.Tipo)) return e;
+  const t = cfg.tipos.find((x) => (x.NomesAntigos || []).includes(e.Tipo));
+  if (t) e.Tipo = t.Nome;
+  return e;
+}
+
 export function guardar(colecao, rec) {
+  if (colecao === 'equipamentos') comTipoAtual(rec);
   if (rec) mapaDe(colecao).set(rec.ID, rec);
   return rec;
 }
@@ -142,7 +154,7 @@ export function iniciar(banco, aoErro = () => {}) {
   return Promise.all([
     escutar(doc(db, 'config', 'perfil'), (s) => { cfg.perfil = s.exists() ? s.data() : {}; }),
     escutar(doc(db, 'config', 'contador'), (s) => { cfg.ultimaOS = s.exists() ? Number(s.data().ultimaOS) || 0 : 0; }),
-    escutar(collection(db, 'tipos'), (s) => { cfg.tipos = s.docs.map(registro); }),
+    escutar(collection(db, 'tipos'), (s) => { cfg.tipos = s.docs.map(registro); equipamentos.forEach(comTipoAtual); }),
     escutar(collection(db, 'procedimentos'), (s) => { cfg.procedimentos = s.docs.map(registro); }),
     escutar(collection(db, 'modelos'), (s) => { cfg.modelos = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); }),
     escutar(collection(db, 'estatisticas'), (s) => { cfg.estatisticas = new Map(s.docs.map((d) => [Number(d.id), d.data()])); }),
@@ -164,8 +176,8 @@ export const estatisticas = (ano) => cfg.estatisticas.get(ano) || null;
 export const anosEstatisticas = () => [...cfg.estatisticas.entries()].filter(([, d]) => (d.total || 0) > 0 || (d.qtdOS || 0) > 0).map(([a]) => a);
 
 /*
- * Tipos: { ID, Nome, GeraCertificado, TextoModelo, ExcluidoEm, excluidoQuando }. Procedimentos: { ..., Tipo,
- * ExcluidoEm, excluidoQuando }. Excluir só marca (lixeira): equipamentos e OS antigas continuam achando o tipo e o
+ * Tipos: { ID, Nome, GeraCertificado, TextoModelo, ExcluidoEm, excluidoQuando } e, no tipo renomeado, NomesAntigos e
+ * (só no que era Autoclave) ModeloCertificado. Procedimentos: { ..., Tipo, ExcluidoEm, excluidoQuando }. Excluir só marca (lixeira): equipamentos e OS antigas continuam achando o tipo e o
  * procedimento. Excluir um tipo não mexe nos procedimentos dele: eles continuam cadastrados (e na lista da OS dos
  * equipamentos que já são do tipo). Procedimento "desativado" (Ativo FALSE, de antes da lixeira) conta como excluído.
  * ExcluidoComTipo é a marca da regra antiga (procedimento que ia para a lixeira junto com o tipo): não conta mais.
@@ -532,9 +544,26 @@ export async function totalClientes() {
 }
 
 /** Há equipamento (mesmo excluído) deste tipo? Renomear o tipo só sem equipamentos. */
-export async function tipoTemEquipamentos(nome) {
-  const snap = await lerConsulta(query(collection(db, 'equipamentos'), where('Tipo', '==', nome), limit(1)));
-  return !snap.empty;
+/** Consulta que só vale se veio do servidor (a cópia do aparelho pode estar incompleta). */
+async function lerDoServidor(q) {
+  const snap = await getDocs(q);
+  if (snap.metadata.fromCache) throw new SemInternet('Não foi possível falar com o servidor. Confira a internet e tente de novo.');
+  return snap.docs.map(registro);
+}
+
+const MAX_ANY = 30; // limite do Firestore para o array-contains-any
+
+/** Tudo o que guarda o nome do tipo: equipamentos e OS deles (também os da lixeira) e as estatísticas de cada ano. */
+export async function registrosDoTipo(nome) {
+  const [equips, anos] = await Promise.all([
+    lerDoServidor(query(collection(db, 'equipamentos'), where('Tipo', '==', nome))),
+    lerDoServidor(query(collection(db, 'estatisticas'))),
+  ]);
+  const grupos = [];
+  for (let i = 0; i < equips.length; i += MAX_ANY) grupos.push(equips.slice(i, i + MAX_ANY).map((e) => e.ID));
+  const ordensLidas = await Promise.all(grupos.map((g) => lerDoServidor(query(collection(db, 'os'), where('equipamentoIds', 'array-contains-any', g)))));
+  // Uma OS com equipamentos de dois grupos vem duas vezes.
+  return { equipamentos: equips, anos, ordens: [...new Map(ordensLidas.flat().map((o) => [o.ID, o])).values()] };
 }
 
 /** Contagem no servidor; sem internet, conta o que está guardado no aparelho. */

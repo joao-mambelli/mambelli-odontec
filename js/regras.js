@@ -276,8 +276,12 @@ export function textoFabricacao(e) {
   return e.FabricacaoMes ? String(e.FabricacaoMes).padStart(2, '0') + '/' + e.FabricacaoAno : String(e.FabricacaoAno);
 }
 
-/** Modelo de certificado do tipo: o tipo Autoclave tem o seu (espaço do teste químico); os outros usam o Genérico. */
-export function modeloDoTipo(nome) {
+/**
+ * Modelo de certificado do tipo: o tipo Autoclave tem o seu (espaço do teste químico); os outros usam o Genérico.
+ * tipo: o cadastro do tipo. O Autoclave renomeado guarda ModeloCertificado e continua com a arte dele.
+ */
+export function modeloDoTipo(nome, tipo = null) {
+  if (tipo && tipo.ModeloCertificado) return tipo.ModeloCertificado;
   return String(nome || '').trim().toLowerCase() === 'autoclave' ? 'Autoclave' : 'Genérico';
 }
 
@@ -362,13 +366,22 @@ export function textoRenovacao(anterior) {
   return re.test(t) ? t.replace(re, 'OS [OS].') : (t + (/[.!]$/.test(t) ? ' ' : '. ') + 'OS [OS].').trim();
 }
 
+/** Troca, no texto, os nomes antigos do tipo (tipo renomeado) pelo nome de agora. Só palavras inteiras. */
+export function atualizarNomeTipo(texto, tipo) {
+  const antigos = (tipo && tipo.NomesAntigos) || [];
+  if (!antigos.length) return String(texto || '');
+  // O nome de agora entra na busca (o mais longo primeiro): "SELADORA" → "SELADORA A VÁCUO" não vira "… A VÁCUO A VÁCUO".
+  const nomes = [tipo.Nome, ...antigos].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return String(texto || '').replace(new RegExp('(?<![\\p{L}\\p{N}])(?:' + nomes.join('|') + ')(?![\\p{L}\\p{N}])', 'giu'), () => tipo.Nome.toLowerCase());
+}
+
 /**
  * Texto sugerido para o certificado de uma nova manutenção.
- * Renovação: o texto do último certificado do equipamento; primeiro certificado: o texto modelo do tipo.
+ * Renovação: o texto do último certificado do equipamento (com o nome atual do tipo); primeiro certificado: o texto modelo do tipo.
  */
 export function textoSugerido(e, historicoDoEquip, tipo) {
   const ultima = historicoDoEquip.find((m) => String(m.Texto || '').trim());
-  if (ultima) return { texto: textoRenovacao(ultima.Texto), origem: ultima };
+  if (ultima) return { texto: atualizarNomeTipo(textoRenovacao(ultima.Texto), tipo), origem: ultima };
   return { texto: preencherTextoModelo(tipo && tipo.TextoModelo, e), origem: null };
 }
 

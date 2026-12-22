@@ -258,7 +258,7 @@ test('compartilhamento: foto e aviso; versões de imagem só são criadas', opco
   assert.equal((await getDoc(doc(db, 'config/perfil'))).data().logo, h.hash);
 });
 
-test('tipos: renomear só sem equipamentos; excluir e restaurar pela lixeira', opcoes, async () => {
+test('tipos: renomear sem equipamentos; excluir e restaurar pela lixeira', opcoes, async () => {
   const espera = () => new Promise((ok) => setTimeout(ok, 300));
   await executar('salvarTipo', { tipo: { Nome: 'Fotopolimerizador', GeraCertificado: false, TextoModelo: '' } });
   await executar('salvarProcedimento', { procedimento: { Nome: 'Troca de LED', Tipo: 'Fotopolimerizador' } });
@@ -363,4 +363,84 @@ test('cadastrar pela OS: cadastra, atualiza só o marcado e restaura tipo e proc
   assert.equal(r3.id, sel);
   assert.ok(dados.tipoAtivo('Seladora'));
   assert.equal(dados.procAtivo(dados.procedimento(sel)), true);
+});
+
+test('renomear tipo com equipamentos: troca em tudo, e as estatísticas batem com as OS', opcoes, async () => {
+  const espera = () => new Promise((ok) => setTimeout(ok, 400));
+  const ler = async (col) => (await getDocs(collection(db, col))).docs.map((d) => ({ ...d.data(), ID: d.id }));
+  // Zeros que o increment deixa não contam.
+  const semZeros = (m) => Object.fromEntries(Object.entries(m || {}).filter(([, n]) => n));
+  const c = await executar('salvarCliente', { cliente: { Nome: 'Clinica Renomear' } });
+  // Mais de 30 equipamentos: a busca das OS é feita em grupos.
+  const equips = [];
+  for (let i = 0; i < 33; i++) equips.push((await executar('salvarEquipamento', { equipamento: { ClienteID: c.id, Tipo: 'Autoclave', Marca: 'M' + i } })).id);
+  const { id: aberta } = await executar('abrirOS', { os: osNova(c.id, equips[0]) });
+  const { id: concluida } = await executar('abrirOS', { os: osNova(c.id, equips[32]) });
+  await executar('concluirOS', { id: concluida, data: '2026-12-20' });
+  const { id: excluida } = await executar('abrirOS', { os: osNova(c.id, equips[1]) });
+  await executar('excluirOS', { id: excluida });
+  await executar('excluirEquipamento', { id: equips[2] });
+  await espera();
+  const antes = { equips: await ler('equipamentos'), os: await ler('os'), est: await ler('estatisticas') };
+  const nEquips = antes.equips.filter((e) => e.Tipo === 'Autoclave').length;
+  const renomear = (NomeOriginal, Nome) => executar('salvarTipo', { tipo: { NomeOriginal, Nome, GeraCertificado: true, TextoModelo: 'Certifico. OS [OS].' } });
+
+  dados.definirConexao(false);
+  await assert.rejects(renomear('Autoclave', 'ESTERILIZADOR'), /precisa de internet/);
+  dados.definirConexao(true);
+  await assert.rejects(renomear('Autoclave', 'compressor'), /Já existe/);
+  await renomear('Autoclave', 'ESTERILIZADOR');
+  await espera();
+
+  const eqs = await ler('equipamentos');
+  assert.equal(eqs.filter((e) => e.Tipo === 'Autoclave').length, 0);
+  assert.equal(eqs.filter((e) => e.Tipo === 'ESTERILIZADOR').length, nEquips);
+  assert.equal(eqs.find((e) => e.ID === equips[2]).Tipo, 'ESTERILIZADOR', 'também o da lixeira');
+  assert.equal(dados.equipamento(equips[0]).Tipo, 'ESTERILIZADOR', 'e a memória do app');
+  assert.equal(dados.procedimento('k1').Tipo, 'ESTERILIZADOR');
+  const t = dados.tipo('ESTERILIZADOR');
+  assert.equal(t.ID, 't1');
+  assert.deepEqual(t.NomesAntigos, ['Autoclave']);
+  assert.equal(t.ModeloCertificado, 'Autoclave');
+
+  // Nas OS só muda o que ela soma; o texto do certificado e o resto ficam iguais.
+  const os = await ler('os');
+  const trocado = (v) => JSON.parse(JSON.stringify(v ?? null).replaceAll('"Autoclave"', '"ESTERILIZADOR"'));
+  antes.os.forEach((o) => {
+    assert.deepEqual(os.find((x) => x.ID === o.ID), { ...o, contabilizado: trocado(o.contabilizado) }, 'OS ' + o.ID);
+  });
+  // Estatísticas: o que era do nome antigo passou inteiro para o novo, e bate com a soma das OS.
+  const conferir = async (nome, antigo) => {
+    const est = await ler('estatisticas');
+    const soma = {};
+    (await ler('os')).forEach((o) => {
+      const q = o.contabilizado && o.contabilizado.quantidade;
+      if (q) q.equips.forEach((e) => { const m = soma[q.ano] || (soma[q.ano] = {}); m[e] = (m[e] || 0) + 1; });
+    });
+    est.forEach((a) => {
+      assert.deepEqual(semZeros(a.qtdEquip), soma[a.ID] || {}, 'qtdEquip ' + a.ID);
+      ['porEquip', 'qtdEquip', 'qtdEquipPorMes'].forEach((k) => {
+        assert.equal(Object.keys(semZeros(a[k])).some((x) => x === antigo || x.endsWith('|' + antigo)), false, k);
+      });
+    });
+    const a26 = est.find((a) => a.ID === '2026');
+    const a26antes = antes.est.find((a) => a.ID === '2026');
+    assert.equal(a26.porEquip[nome], a26antes.porEquip.Autoclave);
+    assert.equal(a26.qtdEquipPorMes['12|' + nome], a26antes.qtdEquipPorMes['12|Autoclave']);
+    assert.deepEqual(a26.faturado, a26antes.faturado);
+  };
+  await conferir('ESTERILIZADOR', 'Autoclave');
+
+  // A OS continua funcionando depois, e um nome antigo que chegue de outro aparelho é lido como o novo.
+  await executar('concluirOS', { id: aberta, data: '2026-12-21' });
+  await executar('reabrirOS', { id: aberta });
+  await espera();
+  await conferir('ESTERILIZADOR', 'Autoclave');
+  assert.equal(dados.guardar('equipamentos', { ID: 'tardio', Tipo: 'Autoclave' }).Tipo, 'ESTERILIZADOR');
+
+  // Voltar ao nome de antes também funciona.
+  await renomear('ESTERILIZADOR', 'Autoclave');
+  await espera();
+  assert.deepEqual(dados.tipo('Autoclave').NomesAntigos, ['ESTERILIZADOR']);
+  await conferir('Autoclave', 'ESTERILIZADOR');
 });

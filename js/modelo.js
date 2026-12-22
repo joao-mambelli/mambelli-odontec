@@ -5,7 +5,7 @@
  */
 import {
   normalizar, soDigitos, listaSeparada, formatarData, statusEquipamento, compararServicos, pagamentoOS, semValor,
-  tiposDaOS, numero, lerData, lerDataIso,
+  tiposDaOS, numero, lerData, lerDataIso, modeloDoTipo,
 } from './regras.js';
 
 export const FORMAS_PAGAMENTO = ['Pix', 'Dinheiro', 'Cheque', 'Boleto', 'Transferência', 'Cartão de débito', 'Cartão de crédito'];
@@ -658,6 +658,46 @@ export function deltaEstatisticas(antes, depois) {
     });
   }
   return anos;
+}
+
+// ---------- Renomear um tipo de equipamento ----------
+
+/** O que muda no cadastro do tipo com o nome novo: os nomes que ele já teve e, no Autoclave, a arte do certificado. */
+export function camposTipoRenomeado(original, nome) {
+  const antigos = [...new Set([...(original.NomesAntigos || []), original.Nome])].filter((n) => n !== nome);
+  const campos = { NomesAntigos: antigos };
+  const modelo = modeloDoTipo(original.Nome, original);
+  if (modelo !== 'Genérico') campos.ModeloCertificado = modelo;
+  return campos;
+}
+
+/** O que a OS soma (contabilizado) com o tipo de equipamento renomeado; null: a OS não tem o nome antigo. */
+export function renomearNoContabilizado(contab, de, para) {
+  if (!contab) return null;
+  const partes = ['servico', 'quantidade'].filter((k) => contab[k] && (contab[k].equips || []).includes(de));
+  // Formato de até a versão 107: a lista fica direto no contabilizado.
+  const solto = (contab.equips || []).includes(de);
+  if (!partes.length && !solto) return null;
+  const trocar = (lista) => lista.map((t) => (t === de ? para : t));
+  const novo = { ...contab };
+  partes.forEach((k) => { novo[k] = { ...contab[k], equips: trocar(contab[k].equips) }; });
+  if (solto) novo.equips = trocar(contab.equips);
+  return novo;
+}
+
+/** Diferença (para gravar com increment) que passa as somas de um estatisticas/{ano} do nome antigo para o novo. */
+export function deltaRenomearTipo(docDoAno, de, para) {
+  const delta = {};
+  ['porEquip', 'qtdEquip', CAMPO_POR_MES.qtdEquip].forEach((campo) => {
+    Object.entries((docDoAno || {})[campo] || {}).forEach(([chave, n]) => {
+      const mes = campo === CAMPO_POR_MES.qtdEquip ? chave.slice(0, chave.indexOf('|') + 1) : '';
+      if (!n || chave !== mes + de) return;
+      const m = delta[campo] || (delta[campo] = {});
+      m[chave] = -n;
+      m[mes + para] = n;
+    });
+  });
+  return delta;
 }
 
 const MESES = 12;

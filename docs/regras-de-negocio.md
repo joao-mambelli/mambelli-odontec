@@ -35,7 +35,8 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 - Cada tipo liga ou desliga "Gera certificado" (um tipo novo começa desligado); tipo com certificado exige validade. Modelos: Autoclave (só o tipo Autoclave) e Genérico (os demais).
 - O certificado sai quando um procedimento com validade (ex.: emissão de laudo) entra na OS, para tipos que geram certificado.
 - Texto do certificado: o primeiro de cada equipamento usa o texto modelo do tipo (campos [TIPO], [MARCA], [Nº DE SÉRIE], [MODELO], [OS]); as renovações reaproveitam o texto do último certificado, com a OS nova. Sai em negrito.
-- Tipo do equipamento não muda depois do cadastro; nome do tipo com equipamentos fica travado.
+- Tipo do equipamento não muda depois do cadastro.
+- Nome do tipo pode mudar mesmo com equipamentos (versão 123; precisa de internet, com confirmação): troca em tudo o que guarda o nome — procedimentos, equipamentos (também os da lixeira), OS e estatísticas. Os PDFs de OS antigas passam a sair com o nome novo (as versões já compartilhadas ficam no histórico como foram). O texto dos certificados já feitos não muda; na renovação, o nome antigo é trocado pelo novo. O tipo Autoclave renomeado continua com o modelo de certificado Autoclave.
 
 ## Documentos (PDF) e compartilhamentos
 - PDFs (via da OS e certificados) são gerados **no aparelho, na hora** (pdfmake), e mostrados no visualizador do app (pdf.js, só para ver: sem baixar, imprimir nem compartilhar; o compartilhar fica nos botões da tela). Nada é guardado em servidor de arquivos (o Spark não tem Storage).

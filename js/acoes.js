@@ -3,7 +3,7 @@
  * dados (js/modelo.js), monta uma gravação conjunta (batch) com tudo o que muda junto — a OS, a validade dos
  * equipamentos, as validades do cliente e as estatísticas — e a envia. Sem internet, a gravação fica na
  * cópia do aparelho e vai para o servidor quando a conexão voltar; a tela segue na hora.
- * Exceção: excluir e restaurar um cliente em cascata precisam de internet (sem ela o app só enxerga a cópia).
+ * Exceção: renomear um tipo de equipamento e excluir e restaurar um cliente em cascata precisam de internet (sem ela o app só enxerga a cópia).
  */
 import {
   doc, collection, writeBatch, increment, getDocFromCache,
@@ -13,6 +13,7 @@ import {
   agora, novoId, validarCliente, buscaCliente, proximoVencimento, SEM_VENCIMENTO, validarEquipamento,
   validarOS, derivadosOS, servicoDoEquipamento, validadeDoMapa, contabilOS, deltaEstatisticas, validarTipo,
   validarProcedimento, validarPerfil, lerForma, SITUACAO, ofertaCadastro, montarCadastro, lerDataEscolhida,
+  camposTipoRenomeado, renomearNoContabilizado, deltaRenomearTipo,
 } from './modelo.js';
 import { ativo } from './regras.js';
 
@@ -42,6 +43,7 @@ class Mudancas {
       if (!rec) {
         const snap = await dados.lerDoc(doc(dados.banco(), colecao, String(id)));
         rec = snap.exists() ? { ...snap.data(), ID: snap.id } : null;
+        if (colecao === 'equipamentos') dados.comTipoAtual(rec);
       }
       if (!rec) throw new Error('Registro não encontrado: ' + id);
       this.docs.set(chave, { colecao, id: String(id), rec: copia(rec), campos: new Set(), novo: false });
@@ -420,23 +422,54 @@ async function registrarCompartilhamento({ id, documento, impressao, entrada, im
 
 // ---------- Tipos, procedimentos e perfil ----------
 
+/**
+ * Nome novo do tipo em tudo o que guarda o nome (no lote dado): procedimentos, equipamentos, o que cada OS soma nas
+ * estatísticas e as estatísticas de cada ano. Os textos dos certificados já feitos não mudam. Devolve os
+ * documentos mudados que o app tem na memória.
+ */
+async function renomearTipo(lote, original, nome) {
+  const db = dados.banco();
+  const de = original.Nome;
+  const { equipamentos, ordens, anos } = await dados.registrosDoTipo(de);
+  const caminhos = [];
+  dados.procedimentos().filter((p) => p.Tipo === de).forEach((p) => lote.update(doc(db, 'procedimentos', p.ID), { Tipo: nome }));
+  equipamentos.forEach((e) => {
+    lote.update(doc(db, 'equipamentos', e.ID), { Tipo: nome });
+    caminhos.push(['equipamentos', e.ID]);
+  });
+  ordens.forEach((o) => {
+    const contabilizado = renomearNoContabilizado(o.contabilizado, de, nome);
+    if (!contabilizado) return;
+    lote.update(doc(db, 'os', o.ID), { contabilizado });
+    caminhos.push(['os', o.ID]);
+  });
+  anos.forEach((a) => {
+    const delta = deltaRenomearTipo(a, de, nome);
+    if (!Object.keys(delta).length) return;
+    const valor = Object.fromEntries(Object.entries(delta).map(([campo, m]) => [campo,
+      Object.fromEntries(Object.entries(m).map(([k, n]) => [k, increment(n)]))]));
+    lote.set(doc(db, 'estatisticas', a.ID), valor, { merge: true });
+  });
+  return caminhos;
+}
+
 async function salvarTipo({ tipo }) {
   const v = validarTipo(tipo, dados.tiposTodos());
   const db = dados.banco();
   const lote = writeBatch(db);
+  let caminhos = [];
   if (v.original) {
     if (v.campos.Nome !== v.original.Nome) {
       precisaInternet('Renomear um tipo');
-      if (await dados.tipoTemEquipamentos(v.original.Nome)) throw new Error('O nome não pode mudar: há equipamentos deste tipo.');
-      // Os procedimentos do tipo acompanham o nome novo.
-      dados.procedimentos().filter((p) => p.Tipo === v.original.Nome)
-        .forEach((p) => lote.update(doc(db, 'procedimentos', p.ID), { Tipo: v.campos.Nome }));
+      caminhos = await renomearTipo(lote, v.original, v.campos.Nome);
+      Object.assign(v.campos, camposTipoRenomeado(v.original, v.campos.Nome));
     }
     lote.update(doc(db, 'tipos', v.original.ID), { ...v.campos, AtualizadoEm: agora() });
   } else {
     lote.set(doc(collection(db, 'tipos')), { ...v.campos, CriadoEm: agora(), AtualizadoEm: agora() });
   }
   await enviarLote(lote);
+  if (caminhos.length) await dados.atualizarDoCache(caminhos);
   return {};
 }
 

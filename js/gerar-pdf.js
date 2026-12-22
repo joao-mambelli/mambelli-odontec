@@ -167,7 +167,7 @@ export function entradaCertificados(c) {
       nome: nomeEquipamento(equipamento),
       validade: validaAteMesAno(item),
       tipo: equipamento.Tipo,
-      modelo: modeloDoTipo(equipamento.Tipo),
+      modelo: modeloDoTipo(equipamento.Tipo, dados.tipo(equipamento.Tipo)),
       assinado: marcado(item.Assinado),
       numero: c.os.Numero,
       arquivo: limparNome('Certificado - ' + c.os.ClienteNome + ' - ' + equipamento.Tipo + ' - ' + mesAno(item.Data).replace('/', '-')
