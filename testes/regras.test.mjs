@@ -48,6 +48,12 @@ test('status: vencida, vencendo, na validade, sem validade e sem serviço', () =
   assert.equal(r.textoDias(12), 'Vence em 12 dias');
 });
 
+test('selo do status: só vencida e vencendo têm chip no cartão', () => {
+  assert.equal(r.seloStatus({ codigo: 'vencida', dias: -3 }).texto, 'Vencida');
+  assert.equal(r.seloStatus({ codigo: 'vencendo', dias: 12 }).texto, 'Vence em 12 dias');
+  for (const codigo of ['navalidade', 'semvalidade', 'semservico']) assert.equal(r.seloStatus({ codigo }), null);
+});
+
 test('status: um serviço que não renova não apaga a validade do anterior', () => {
   const lista = [
     serv({ ID: 'b', Data: '10/06/2026', ValidaAte: '' }, { Numero: '20' }),

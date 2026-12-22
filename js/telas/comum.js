@@ -3,21 +3,10 @@ import * as dados from '../dados.js';
 import { esc, chip, icone, registrarPopup, abrirFolha } from '../ui.js';
 import { numeroDoMes, mesDoNumero } from '../modelo.js';
 import {
-  dataServico, validaAteMesAno, textoDias, nomeEquipamento, textoIdentificacao, formatarMesAno, formatarReais,
+  dataServico, validaAteMesAno, seloStatus, nomeEquipamento, textoIdentificacao, formatarMesAno, formatarReais,
   valorItem, textoFabricacao,
   lerDataIso, fimGarantia, formatarData, textoMeses, OPCOES_GARANTIA, textoGarantia, lerGarantia,
 } from '../regras.js';
-
-/** Selo colorido do status (lista de equipamentos e tela do cliente). */
-export function selo(s) {
-  switch (s.codigo) {
-    case 'vencida': return { texto: 'Vencida', classe: 'st-vencida' };
-    case 'vencendo': return { texto: textoDias(s.dias), classe: 'st-vencendo' };
-    case 'navalidade': return { texto: 'Na validade', classe: 'st-ok' };
-    case 'semvalidade': return { texto: 'Sem validade', classe: 'st-neutro' };
-    default: return { texto: 'Sem serviço', classe: 'st-neutro' };
-  }
-}
 
 /** Linha de prazo abaixo do equipamento. */
 export function prazo(s) {
@@ -29,14 +18,14 @@ export function prazo(s) {
 
 /** Cartão de equipamento (lista principal mostra o cliente; a tela do cliente não). */
 export function cartaoEquipamento(e, s, { comCliente = true } = {}) {
-  const st = selo(s);
+  const st = seloStatus(s);
   const ident = textoIdentificacao(e.NumeroSerie);
   const titulo = comCliente ? dados.nomeCliente(e.ClienteID) : nomeEquipamento(e);
   const linha2 = comCliente ? [nomeEquipamento(e), ident].filter(Boolean).join(' · ') : ident;
   return `<a href="#/equipamento/${esc(e.ID)}" class="cartao cartao-lista">
     <div class="linha-topo">
       <span class="nome">${esc(titulo)}</span>
-      <span class="selo ${st.classe}">${esc(st.texto)}</span>
+      ${st ? `<span class="selo ${st.classe}">${esc(st.texto)}</span>` : ''}
     </div>
     ${linha2 ? `<span class="sub">${esc(linha2)}</span>` : ''}
     <span class="sub-peq">${esc(prazo(s))}</span>

@@ -29,7 +29,7 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 - Validade: só em procedimentos de equipamento; **só um procedimento por equipamento na OS pode ter validade** (os outros ficam "Sem validade").
 - Validade mostrada como MM/AAAA: vale até o último dia do mês (mês do serviço + N meses).
 - O equipamento só conta a validade de uma OS **enquanto ela está concluída**; reabrir ou excluir a OS devolve a validade anterior; concluir de novo devolve. Estatísticas seguem a mesma regra.
-- Listas mostram equipamentos na validade, vencendo (dias de alerta no Perfil) ou vencidos.
+- Listas mostram equipamentos na validade, vencendo (dias de alerta no Perfil) ou vencidos. O cartão só tem chip quando está vencido ou vencendo; na validade, sem validade e sem serviço ficam só com a linha de prazo (versão 124).
 
 ## Tipos de equipamento e certificados
 - Cada tipo liga ou desliga "Gera certificado" (um tipo novo começa desligado); tipo com certificado exige validade. Modelos: Autoclave (só o tipo Autoclave) e Genérico (os demais).

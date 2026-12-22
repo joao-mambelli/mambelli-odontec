@@ -143,6 +143,15 @@ export function textoDias(dias) {
   return 'Vence em ' + dias + ' dias';
 }
 
+/** Selo do status no cartão do equipamento: só quando pede atenção (vencida ou vencendo); nos outros, null (a linha de prazo já diz). */
+export function seloStatus(s) {
+  switch (s.codigo) {
+    case 'vencida': return { texto: 'Vencida', classe: 'st-vencida' };
+    case 'vencendo': return { texto: textoDias(s.dias), classe: 'st-vencendo' };
+    default: return null;
+  }
+}
+
 /** Serviços do mais recente para o mais antigo (data e, no empate, número da OS). */
 export function compararServicos(a, b) {
   const da = lerData(a.item.Data), db = lerData(b.item.Data);
