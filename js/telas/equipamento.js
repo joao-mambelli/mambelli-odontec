@@ -1,8 +1,8 @@
 /** Telas 2/2b. Equipamento (com ou sem certificado): status, dados e histórico de OS. */
 import * as dados from '../dados.js';
 import { esc, icone, cabecalho, aviso, pegarAviso } from '../ui.js';
-import { nomeEquipamento, textoIdentificacao, dataServico, textoDias, formatarMesAno, capitalizar, textoFabricacao } from '../regras.js';
-import { itemHistorico } from './comum.js';
+import { textoIdentificacao, dataServico, textoDias, formatarMesAno, capitalizar, textoFabricacao } from '../regras.js';
+import { itemHistorico, tituloEquipamento } from './comum.js';
 
 function naoEncontrado(raiz, texto) {
   raiz.innerHTML = `<div class="tela">${cabecalho('Equipamento')}<main class="conteudo"><p class="vazio">${esc(texto)}</p></main></div>`;
@@ -51,7 +51,7 @@ export function telaEquipamento({ id, raiz }) {
       <main class="conteudo">
         <div class="titulo-bloco">
           <a href="#/cliente/${esc(e.ClienteID)}" class="link-cliente">${esc(cliente ? cliente.Nome : 'Cliente')} ›</a>
-          <h1 class="titulo-grande">${esc(nomeEquipamento(e))}</h1>
+          ${tituloEquipamento(e, { classe: 'titulo-grande' })}
         </div>
         ${aviso(avisoTexto)}
         ${st ? `<div class="cartao-status ${st.classe}">

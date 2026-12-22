@@ -287,6 +287,9 @@ test('nome do equipamento: marca e modelo sem o tipo', () => {
   assert.equal(r.marcaModelo({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: 'VITALE 21' }), 'VITALE 21');
   assert.equal(r.marcaModelo({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: '' }), '');
   assert.equal(r.nomeEquipamento({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: '' }), 'AUTOCLAVE');
+  // Lista de escolha da OS: ponto entre o tipo e a marca, sem sobrar ponto quando não há marca nem modelo.
+  assert.equal(r.nomeEquipamento(e, ' · '), 'AUTOCLAVE · CRISTÓFOLI VITALE 21');
+  assert.equal(r.nomeEquipamento({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: '' }, ' · '), 'AUTOCLAVE');
 });
 
 test('separar o tipo do nome completo (certificados)', () => {

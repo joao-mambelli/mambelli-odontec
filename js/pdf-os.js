@@ -10,7 +10,7 @@
  * e, por baixo, o fundo da etiqueta.
  */
 import {
-  nomeEquipamento, textoIdentificacao, valorItem, valorProcedimento, textoQuantidade, formatarReais, totaisOS,
+  nomeEquipamento, marcaModelo, textoIdentificacao, valorItem, valorProcedimento, textoQuantidade, formatarReais, totaisOS,
   pagamentoOS, tiposDaOS, temCustomizado, numero, lerGarantia, textoMeses, validaAteMesAno, formatarData, hojeMeioDia,
 } from './regras.js';
 
@@ -98,8 +98,14 @@ function cartaoEquipamento(indice, { item, procs, equipamento }, geraCertificado
   const custom = temCustomizado(item);
   const ident = equipamento ? textoIdentificacao(equipamento.NumeroSerie) : '';
   const info = linhaInfo(item, equipamento, geraCertificado);
-  const cabecalho = [{ text: [{ text: equipamento ? nomeEquipamento(equipamento) : 'Equipamento', bold: true },
-    ident ? { text: ' · ' + ident, color: COR.cinza } : ''] }];
+  // Tipo pequeno em cima e marca/modelo embaixo; sem marca nem modelo, o tipo fica na linha do nome.
+  const nome = equipamento ? marcaModelo(equipamento) : '';
+  const cabecalho = [];
+  if (nome && equipamento.Tipo) {
+    cabecalho.push({ text: equipamento.Tipo, fontSize: px(12), font: SEMI, characterSpacing: px(12 * 0.04), color: COR.destaque });
+  }
+  cabecalho.push({ text: [{ text: nome || (equipamento ? nomeEquipamento(equipamento) : 'Equipamento'), bold: true },
+    ident ? { text: ' · ' + ident, color: COR.cinza } : ''] });
   if (info) cabecalho.push(pequeno(info));
   const linhas = procs.map((p) => linhaProc(p, !custom));
   if (custom) {

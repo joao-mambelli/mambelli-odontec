@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { entradaVia, textoParaPdf, definicaoParaPdf } from '../js/gerar-pdf.js';
+import { definicaoOS } from '../js/pdf-os.js';
 import { pagamentoOS, tiposDaOS } from '../js/regras.js';
 
 const osCompleta = (campos) => ({
@@ -25,4 +26,25 @@ test('PDF: letras fora da fonte viram as equivalentes ("N⁰" → "Nº")', () =>
   assert.deepEqual(def.content[0].text, ['Nº ', { text: 'xº' }]);
   assert.equal(def.content[1].image, img);
   assert.equal(typeof def.f, 'function');
+});
+
+test('PDF da OS: tipo do equipamento acima da marca e do modelo', () => {
+  const cabecalho = (equipamento) => {
+    const def = definicaoOS({
+      ...osCompleta(), itens: [{ item: { RenovaValidade: 'FALSE' }, procs: [], equipamento }], cliente: null, perfil: {}, geraCertificado: () => false,
+    });
+    const tabelas = [];
+    const procurar = (n) => {
+      if (Array.isArray(n)) n.forEach(procurar);
+      else if (n && typeof n === 'object') {
+        if (n.fillColor && n.stack) tabelas.push(n.stack);
+        Object.values(n).forEach(procurar);
+      }
+    };
+    procurar(def.content);
+    return tabelas[0].map(({ text }) => (Array.isArray(text) ? text.map((t) => t.text || t).join('') : text));
+  };
+  assert.deepEqual(cabecalho({ Tipo: 'AUTOCLAVE', Marca: 'CRISTÓFOLI', Modelo: 'VITALE 21', NumeroSerie: '' }).slice(0, 2), ['AUTOCLAVE', 'CRISTÓFOLI VITALE 21']);
+  // Sem marca nem modelo, o tipo fica na linha do nome.
+  assert.equal(cabecalho({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: '', NumeroSerie: '' })[0], 'AUTOCLAVE');
 });

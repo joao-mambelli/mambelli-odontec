@@ -3,11 +3,11 @@ import * as dados from '../dados.js';
 import { executar } from '../acoes.js';
 import { tentar, ir, voltar } from '../app.js';
 import { esc, icone, cabecalho, chip, abrirFolha, mostrarErro, avisarNaProxima, foto } from '../ui.js';
-import { lerIdentificacao, gravarIdentificacao, nomeEquipamento, lerTensao, gravarTensao, maiusculas } from '../regras.js';
+import { lerIdentificacao, gravarIdentificacao, marcaModelo, lerTensao, gravarTensao, maiusculas } from '../regras.js';
 import { adicionarEquipamentoNaOS } from './os-form.js';
 
 const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-import { redesenharMantendo } from './comum.js';
+import { redesenharMantendo, tipoENome } from './comum.js';
 
 // Rascunho do "Novo equipamento": sobrevive à ida até "Cadastrar novo cliente" ou "Novo tipo" e à volta,
 // também no cadastro aberto pela OS ou pelo cliente (cada caminho tem o seu; rascunhoRota diz qual).
@@ -216,7 +216,8 @@ export function telaFormEquipamento({ modo, id, clienteFixo }, { raiz, busca }) 
   }
 
   function confirmarExclusao() {
-    const f = abrirFolha(`<h2 id="tit-excluir" class="folha-titulo">Excluir ${esc(nomeEquipamento(original))}?</h2>
+    const f = abrirFolha(`<h2 id="tit-excluir" class="folha-titulo">Excluir equipamento?</h2>
+      <div class="folha-equip">${tipoENome(original.Tipo, marcaModelo(original))}</div>
       <p class="folha-texto">O equipamento vai para a Lixeira. Você pode restaurar depois.</p>
       <button type="button" class="btn btn-perigo" data-sim>Excluir equipamento</button>
       <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, { rotulo: 'tit-excluir' });

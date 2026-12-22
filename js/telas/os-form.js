@@ -25,7 +25,7 @@ import {
   lerGarantia, maiusculas, voltarCampos, textoMeses,
 } from '../regras.js';
 import {
-  escolhaValidade, ligarValidade, escolhaGarantia, ligarGarantia, estadoGarantia, redesenharMantendo, tipoENome,
+  escolhaValidade, ligarValidade, escolhaGarantia, ligarGarantia, estadoGarantia, redesenharMantendo, tipoENome, tituloEquipamento,
 } from './comum.js';
 import { linhaProc as linhaProcOS, linhaTotal, cartaoSomaEquip, confirmarExcluirOS, rotulado } from './os-detalhe.js';
 
@@ -319,7 +319,7 @@ export function telaFormOS({ raiz }) {
     if (naOS.has(escolhido) || !equips.some(({ e }) => e.ID === escolhido)) escolhido = '';
     const rotuloEquip = (e) => {
       const ident = textoIdentificacao(e.NumeroSerie);
-      return nomeEquipamento(e) + (ident ? ' · ' + ident : '') + (naOS.has(e.ID) ? ' (já está na OS)' : '');
+      return nomeEquipamento(e, ' · ') + (ident ? ' · ' + ident : '') + (naOS.has(e.ID) ? ' (já está na OS)' : '');
     };
     // Sem nenhum equipamento livre, a lista só teria opções desativadas (no Android, tudo cinza e nada responde).
     const livres = equips.filter(({ e }) => !naOS.has(e.ID)).length;
@@ -442,7 +442,7 @@ export function telaItemOS({ raiz }) {
       <main class="conteudo form">
         <div class="titulo-bloco">
           <span class="cliente-destaque">${esc(dados.nomeCliente(e.ClienteID))}</span>
-          <h1 class="titulo-medio">${esc(nomeEquipamento(e))}</h1>
+          ${tituloEquipamento(e, { classe: 'titulo-medio' })}
           ${textoIdentificacao(e.NumeroSerie) ? `<span class="ident-equip">${esc(textoIdentificacao(e.NumeroSerie))}</span>` : ''}
         </div>
         <div class="grupo">
@@ -760,7 +760,7 @@ export function telaProcOS({ id: alvo, busca, raiz }) {
       <main class="conteudo form">
         ${doItem ? `<div class="titulo-bloco">
           <span class="rot-peq">${esc(dados.nomeCliente(e.ClienteID))}</span>
-          <span class="cliente-destaque">${esc(nomeEquipamento(e))}</span>
+          ${tituloEquipamento(e, { tag: 'div', classe: 'cliente-destaque' })}
           ${textoIdentificacao(e.NumeroSerie) ? `<span class="ident-equip">${esc(textoIdentificacao(e.NumeroSerie))}</span>` : ''}
         </div>` : ''}
         <div class="grupo">

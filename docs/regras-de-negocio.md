@@ -30,7 +30,7 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 - Validade mostrada como MM/AAAA: vale até o último dia do mês (mês do serviço + N meses).
 - O equipamento só conta a validade de uma OS **enquanto ela está concluída**; reabrir ou excluir a OS devolve a validade anterior; concluir de novo devolve. Estatísticas seguem a mesma regra.
 - Listas mostram equipamentos na validade, vencendo (dias de alerta no Perfil) ou vencidos. O cartão só tem chip quando está vencido ou vencendo; na validade, sem validade e sem serviço ficam só com a linha de prazo (versão 124).
-- Nome do equipamento nos cartões (versão 125; cliente, OS, soma, certificados e equipamentos excluídos): tipo pequeno em verde em cima, marca e modelo em destaque embaixo; sem marca e sem modelo, só o tipo. Títulos de tela, escolha de equipamento e PDFs continuam com o nome numa linha.
+- Nome do equipamento nos cartões (versão 125; cliente, OS, soma, certificados e equipamentos excluídos): tipo pequeno em verde em cima, marca e modelo em destaque embaixo; sem marca e sem modelo, só o tipo. Desde a versão 126, o mesmo vale para os títulos de tela (equipamento, equipamento na OS e procedimento do equipamento) e para a pergunta ao excluir. No PDF da OS também, mas sem marca e sem modelo o tipo fica em preto na linha do nome. Na lista de escolha da OS (nativa do Android, só texto), o nome fica numa linha, com " · " entre o tipo e a marca.
 - Quadro no topo da tela do equipamento (versão 125): sem validade, diz só "Último serviço em … (OS …)", para qualquer tipo; sem nenhum serviço concluído, não aparece.
 - Histórico de OS do equipamento (versão 125): nº da OS, situação só quando não concluída, validade, todos os procedimentos (um por linha), data e valor.
 

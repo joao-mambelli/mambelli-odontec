@@ -150,6 +150,12 @@ button:disabled { cursor: default; opacity: 0.5; }
 .nome { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 /* Tipo do equipamento, pequeno, acima da marca e do modelo. */
 .tipo-equip { min-width: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: var(--primaria); overflow-wrap: anywhere; }
+/* Título de tela com o equipamento: o tipo acompanha o tamanho do nome embaixo. */
+.titulo-equip { margin: 4px 0 0; font-size: inherit; line-height: 1.25; display: flex; flex-direction: column; gap: 2px; }
+.titulo-equip .tipo-equip:has(+ .titulo-grande), h1.titulo-equip .tipo-equip:only-child { font-size: 0.875rem; }
+.titulo-equip .tipo-equip:has(+ .titulo-medio) { font-size: 0.8125rem; }
+/* Equipamento dentro de uma folha (pergunta ao excluir). */
+.folha-equip { padding: 12px 14px; border-radius: 12px; background: var(--fundo); display: flex; flex-direction: column; gap: 3px; }
 .sub { font-size: 0.8125rem; color: var(--mudo); }
 .sub-peq { font-size: 0.75rem; color: var(--mudo); }
 .tipos-os { hyphens: manual; overflow-wrap: break-word; }

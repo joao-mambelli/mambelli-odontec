@@ -18,7 +18,13 @@ export function prazo(s) {
 
 /** Tipo pequeno em cima e marca/modelo em destaque embaixo; sem marca nem modelo, só o tipo. */
 export function tipoENome(tipo, nome, classeNome = 'nome') {
-  return (tipo ? `<span class="tipo-equip">${esc(tipo)}</span>` : '') + (nome ? `<span class="${classeNome}">${esc(nome)}</span>` : '');
+  // O espaço entre os dois não aparece na tela: separa as palavras no título da aba e no leitor de tela.
+  return [tipo && `<span class="tipo-equip">${esc(tipo)}</span>`, nome && `<span class="${classeNome}">${esc(nome)}</span>`].filter(Boolean).join(' ');
+}
+
+/** Título de tela com o equipamento: tipo pequeno em cima e marca/modelo grandes; sem marca nem modelo, só o tipo. */
+export function tituloEquipamento(e, { tag = 'h1', classe }) {
+  return `<${tag} class="titulo-equip">${tipoENome(e.Tipo, marcaModelo(e), classe)}</${tag}>`;
 }
 
 /** Cartão de equipamento da tela do cliente. */

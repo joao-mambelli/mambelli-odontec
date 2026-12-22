@@ -294,8 +294,9 @@ export function modeloDoTipo(nome, tipo = null) {
   return String(nome || '').trim().toLowerCase() === 'autoclave' ? 'Autoclave' : 'Genérico';
 }
 
-export function nomeEquipamento(e) {
-  return [e.Tipo, marcaModelo(e)].filter((s) => String(s || '').trim()).join(' ');
+/** Tipo, marca e modelo numa linha só. Na lista de escolha da OS, o separador é ' · '. */
+export function nomeEquipamento(e, separador = ' ') {
+  return [e.Tipo, marcaModelo(e)].filter((s) => String(s || '').trim()).join(separador);
 }
 
 /** Marca e modelo juntos, sem o tipo ('' se o equipamento não tem nenhum dos dois). */
