@@ -18,7 +18,7 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 
 ## Procedimentos e valores
 - Procedimento: nome, cobrado por (unidade), quantidade × valor, descrição e observações (várias linhas), garantia e validade.
-- Valor do equipamento = soma dos procedimentos; o total pode ser editado ("Total editado"): aí o PDF da OS mostra só o valor do equipamento, mas os valores de cada procedimento continuam guardados. "Voltar ao cálculo automático" desfaz.
+- Valor do equipamento = soma dos procedimentos; o total pode ser editado ("Total editado"): aí a via da OS mostra só o valor do equipamento, mas os valores de cada procedimento continuam guardados. "Voltar ao cálculo automático" desfaz.
 - Catálogo em Ajustes › Procedimentos: gerais e por tipo de equipamento, com valores, descrição, observações, garantia e validade padrão. Escolher um do catálogo preenche tudo (tudo editável).
 - A OS guarda cópia dos dados do procedimento: mudar ou excluir o cadastro não altera OS antigas.
 - Caixa "para ser reutilizado" na tela de procedimento da OS: cadastra, atualiza (só os campos marcados) ou restaura da lixeira o procedimento (e o tipo) do catálogo; o nome do cadastro só muda em Ajustes (nome diferente = cadastro novo). Grava ao tocar no botão do procedimento, mesmo que a OS seja descartada.
@@ -30,7 +30,7 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 - Validade mostrada como MM/AAAA: vale até o último dia do mês (mês do serviço + N meses).
 - O equipamento só conta a validade de uma OS **enquanto ela está concluída**; reabrir ou excluir a OS devolve a validade anterior; concluir de novo devolve. Estatísticas seguem a mesma regra.
 - Listas mostram equipamentos na validade, vencendo (dias de alerta no Perfil) ou vencidos. O cartão só tem chip quando está vencido ou vencendo; na validade, sem validade e sem serviço ficam só com a linha de prazo (versão 124).
-- Nome do equipamento nos cartões (versão 125; cliente, OS, soma, certificados e equipamentos excluídos): tipo pequeno em verde em cima, marca e modelo em destaque embaixo; sem marca e sem modelo, só o tipo. Desde a versão 126, o mesmo vale para os títulos de tela (equipamento, equipamento na OS e procedimento do equipamento) e para a pergunta ao excluir. No PDF da OS também, mas sem marca e sem modelo o tipo fica em preto na linha do nome. Na lista de escolha da OS (nativa do Android, só texto), o nome fica numa linha, com " · " entre o tipo e a marca.
+- Nome do equipamento nos cartões (versão 125; cliente, OS, soma, certificados e equipamentos excluídos): tipo pequeno em verde em cima, marca e modelo em destaque embaixo; sem marca e sem modelo, só o tipo. Desde a versão 126, o mesmo vale para os títulos de tela (equipamento, equipamento na OS e procedimento do equipamento) e para a pergunta ao excluir. Na via da OS também, mas sem marca e sem modelo o tipo fica em preto na linha do nome. Na lista de escolha da OS (nativa do Android, só texto), o nome fica numa linha, com " · " entre o tipo e a marca.
 - Quadro no topo da tela do equipamento (versão 125): sem validade, diz só "Último serviço em … (OS …)", para qualquer tipo; sem nenhum serviço concluído, não aparece.
 - Histórico de OS do equipamento (versão 125): nº da OS, situação só quando não concluída, validade, todos os procedimentos (um por linha), data e valor.
 
@@ -39,10 +39,11 @@ Resumo do que já foi combinado. Mudar qualquer regra daqui só com decisão do 
 - O certificado sai quando um procedimento com validade (ex.: emissão de laudo) entra na OS, para tipos que geram certificado.
 - Texto do certificado: o primeiro de cada equipamento usa o texto modelo do tipo (campos [TIPO], [MARCA], [Nº DE SÉRIE], [MODELO], [OS]); as renovações reaproveitam o texto do último certificado, com a OS nova. Sai em negrito.
 - Tipo do equipamento não muda depois do cadastro.
-- Nome do tipo pode mudar mesmo com equipamentos (versão 123; precisa de internet, com confirmação): troca em tudo o que guarda o nome — procedimentos, equipamentos (também os da lixeira), OS e estatísticas. Os PDFs de OS antigas passam a sair com o nome novo (as versões já compartilhadas ficam no histórico como foram). O texto dos certificados já feitos não muda; na renovação, o nome antigo é trocado pelo novo. O tipo Autoclave renomeado continua com o modelo de certificado Autoclave.
+- Nome do tipo pode mudar mesmo com equipamentos (versão 123; precisa de internet, com confirmação): troca em tudo o que guarda o nome — procedimentos, equipamentos (também os da lixeira), OS e estatísticas. As vias de OS antigas passam a sair com o nome novo (as versões já compartilhadas ficam no histórico como foram). O texto dos certificados já feitos não muda; na renovação, o nome antigo é trocado pelo novo. O tipo Autoclave renomeado continua com o modelo de certificado Autoclave.
 
-## Documentos (PDF) e compartilhamentos
-- PDFs (via da OS e certificados) são gerados **no aparelho, na hora** (pdfmake), e mostrados no visualizador do app (pdf.js, só para ver: sem baixar, imprimir nem compartilhar; o compartilhar fica nos botões da tela). Nada é guardado em servidor de arquivos (o Spark não tem Storage).
+## Documentos e compartilhamentos
+- **A via da OS sai em imagem (PNG)** desde a versão 127, para que todos os clientes consigam ver; os certificados continuam em PDF. O layout da via é o mesmo de antes, numa imagem só. As versões antigas do histórico também abrem e são compartilhadas como imagem.
+- Os documentos são gerados **no aparelho, na hora** (pdfmake; a via vira imagem com o pdf.js), e mostrados no visualizador do app (só para ver: sem baixar, imprimir nem compartilhar; o compartilhar fica nos botões da tela). Nada é guardado em servidor de arquivos (o Spark não tem Storage).
 - Compartilhar (compartilhar do Android, com o arquivo) é a única saída. Ao concluir um compartilhamento o app grava uma **foto** dos dados impressos (`os/{nº}/compartilhamentos`); imagens (logo, assinatura, artes) não são copiadas: a foto aponta para a versão em `imagens/{hash}`.
 - Se os dados atuais diferem da última foto: aviso "Houve modificações depois do último compartilhamento, em … às …" e botão "Gerar nova versão e compartilhar". Histórico de compartilhamentos permite abrir/compartilhar versões antigas (compartilhar pelo histórico não grava foto nova). Vários certificados da mesma OS formam um documento só.
 - Caracteres fora da fonte (ex.: "⁰") são trocados antes de gerar o PDF ("º", "ª").

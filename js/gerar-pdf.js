@@ -1,9 +1,10 @@
 /**
- * PDFs gerados na hora, no aparelho (não são guardados): a via da OS (js/pdf-os.js) e os certificados
- * (js/pdf-certificado.js). Cada PDF sai de uma "entrada" (os dados que vão impressos) e das versões das imagens
+ * Documentos gerados na hora, no aparelho (não são guardados): a via da OS (js/pdf-os.js), que sai como imagem PNG
+ * (nem todo cliente consegue abrir PDF no celular), e os certificados em PDF (js/pdf-certificado.js).
+ * A via é montada em PDF pelo pdfmake e a página é desenhada numa imagem pelo pdf.js. Cada documento sai de uma "entrada" (os dados que vão impressos) e das versões das imagens
  * (logo, assinatura, modelo e fundo do certificado, guardadas em imagens/{hash}). A foto de um compartilhamento
- * guarda essa entrada e essas versões: assim o histórico gera de novo o PDF daquela época.
- * O pdfmake (~900 KB) e as fontes só são baixados na primeira vez (depois ficam guardados no aparelho).
+ * guarda essa entrada e essas versões: assim o histórico gera de novo o documento daquela época.
+ * O pdfmake (~900 KB), o pdf.js e as fontes só são baixados na primeira vez (depois ficam guardados no aparelho).
  */
 import * as dados from './dados.js';
 import { montarPdfOS } from './pdf-os.js';
@@ -53,6 +54,31 @@ function pdfMake() {
     })().catch((erro) => { carregando = null; throw erro; });
   }
   return carregando;
+}
+
+let pdfjs = null;
+/** pdf.js: desenha a via da OS na imagem e mostra os certificados no visualizador. */
+function carregarPdfjs() {
+  if (!pdfjs) {
+    pdfjs = import('./vendor/pdfjs/pdf.min.mjs').then((m) => {
+      m.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+      return m;
+    }).catch((erro) => {
+      pdfjs = null;
+      console.error('pdf.js', erro);
+      throw new Error('Não foi possível carregar o gerador de documentos. Confira a internet e tente de novo.');
+    });
+  }
+  return pdfjs;
+}
+
+/** Abre um PDF (bytes) no pdf.js. Quem abre chama destroy() no fim. */
+export async function abrirPdf(bytes) {
+  const lib = await carregarPdfjs();
+  return lib.getDocument({
+    data: new Uint8Array(bytes),
+    standardFontDataUrl: new URL('./vendor/pdfjs/standard_fonts/', import.meta.url).href,
+  }).promise;
 }
 
 /**
@@ -197,7 +223,7 @@ export function versoesUsadas(documento, entrada, versoes = versoesAtuais()) {
   return { assinatura, modelos: usados };
 }
 
-/** Impressão (resumo) do documento: muda quando o que sai no PDF muda, inclusive uma imagem trocada. */
+/** Impressão (resumo) do documento: muda quando o que sai no documento muda, inclusive uma imagem trocada. */
 export const impressaoDe = (entrada, imagens) => impressao({ entrada, imagens });
 
 /**
@@ -233,10 +259,39 @@ export function definicaoParaPdf(v) {
 }
 
 const arquivoDe = (bytes, nome) => new File([bytes], nome, { type: 'application/pdf' });
+
+const LARGURA_IMAGEM = 1260; // 3× a largura do design (420 px): nítida ao dar zoom
+const ALTURA_MAXIMA = 16000; // o Chrome não desenha canvas com mais de 16384 px de lado
+
+/** Tamanho em pixels da imagem de uma página (medidas em pt): uma OS muito comprida sai com menos resolução. */
+export function medidasImagem(larguraPt, alturaPt) {
+  const escala = Math.min(LARGURA_IMAGEM / larguraPt, ALTURA_MAXIMA / alturaPt);
+  return { escala, largura: Math.round(larguraPt * escala), altura: Math.round(alturaPt * escala) };
+}
+
+/** Desenha o PDF de uma página numa imagem PNG (Blob). */
+async function pngDoPdf(bytes) {
+  const doc = await abrirPdf(bytes);
+  try {
+    const pagina = await doc.getPage(1);
+    const base = pagina.getViewport({ scale: 1 });
+    const { escala, largura, altura } = medidasImagem(base.width, base.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = largura;
+    canvas.height = altura;
+    await pagina.render({ canvasContext: canvas.getContext('2d'), viewport: pagina.getViewport({ scale: escala }) }).promise;
+    const blob = await new Promise((ok) => { canvas.toBlob(ok, 'image/png'); });
+    if (!blob) throw new Error('Não foi possível gerar a imagem da OS.');
+    return blob;
+  } finally {
+    doc.destroy();
+  }
+}
+
 const dataDe = (iso) => (iso ? formatarData(new Date(iso)) : formatarData(hojeMeioDia()));
 
-/** Via da OS em PDF (File). em: data do compartilhamento (histórico) ou vazio (hoje). */
-export async function pdfVia(entrada, imagens, em = '') {
+/** Via da OS em imagem PNG (File). em: data do compartilhamento (histórico) ou vazio (hoje). */
+export async function imagemVia(entrada, imagens, em = '') {
   const [pm, logo, assinatura] = await Promise.all([pdfMake(), imagemPng(imagens.logo), imagemPng(imagens.assinatura)]);
   const tiposComCert = new Set(entrada.itens.filter((x) => x.certificado && x.equipamento).map((x) => x.equipamento.Tipo));
   const doc = await montarPdfOS((def) => pm.createPdf(definicaoParaPdf(def)), {
@@ -250,8 +305,8 @@ export async function pdfVia(entrada, imagens, em = '') {
     assinatura,
     emitidaEm: dataDe(em),
   });
-  const nome = limparNome('OS ' + entrada.os.Numero + ' - ' + entrada.os.ClienteNome + ' - ' + String(entrada.os.DataExpedicao).replace(/\//g, '-')) + '.pdf';
-  return arquivoDe(await doc.getBuffer(), nome);
+  const nome = limparNome('OS ' + entrada.os.Numero + ' - ' + entrada.os.ClienteNome + ' - ' + String(entrada.os.DataExpedicao).replace(/\//g, '-')) + '.png';
+  return new File([await pngDoPdf(await doc.getBuffer())], nome, { type: 'image/png' });
 }
 
 /** Certificados em PDF (File cada um). soItem: só o certificado desse equipamento (para abrir). */
@@ -272,7 +327,7 @@ export async function pdfsCertificados(entrada, imagens, soItem = '') {
   return arquivos;
 }
 
-/** Os PDFs de um documento (todos os certificados, ou só um com soItem). */
+/** Os arquivos de um documento: a imagem da via ou os PDFs dos certificados (todos os certificados, ou só um com soItem). */
 export function gerarDocumento(documento, entrada, imagens, { em = '', soItem = '' } = {}) {
-  return documento === 'via' ? pdfVia(entrada, imagens, em).then((f) => [f]) : pdfsCertificados(entrada, imagens, soItem);
+  return documento === 'via' ? imagemVia(entrada, imagens, em).then((f) => [f]) : pdfsCertificados(entrada, imagens, soItem);
 }

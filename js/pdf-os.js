@@ -1,5 +1,6 @@
 /**
- * OS em PDF, gerada no próprio app com o pdfmake (js/vendor/pdfmake.min.js, carregado só quando precisa).
+ * Via da OS, montada em PDF no próprio app com o pdfmake (js/vendor/pdfmake.min.js, carregado só quando precisa).
+ * O cliente recebe a página como imagem: js/gerar-pdf.js converte o PDF em PNG.
  *
  * Feita para ser lida no celular: uma página só, com ~11 cm de largura (420 px do design = 315 pt)
  * e altura automática (sem quebra de página). Layout = proposta A da página "OS em PDF" do canvas.

@@ -1,10 +1,11 @@
 /**
  * Documentos da OS: "Via da OS" e "Certificados" (os certificados são um documento só, compartilhados juntos).
- * Os PDFs são gerados na hora, no aparelho (js/gerar-pdf.js), e não ficam guardados. Cada compartilhamento
+ * A via sai em imagem (PNG) e os certificados em PDF, gerados na hora, no aparelho (js/gerar-pdf.js);
+ * não ficam guardados. Cada compartilhamento
  * concluído grava uma foto (os dados impressos e as versões das imagens); se algo muda depois, a seção avisa e o
- * botão passa a "Gerar nova versão e compartilhar". O ícone de relógio abre o histórico, que gera de novo o PDF
- * de cada foto (compartilhar de lá não grava foto nova).
- * Os PDFs são preparados em segundo plano assim que a tela abre, para que o toque em Compartilhar abra direto o
+ * botão passa a "Gerar nova versão e compartilhar". O ícone de relógio abre o histórico, que gera de novo o
+ * documento de cada foto (compartilhar de lá não grava foto nova).
+ * Os arquivos são preparados em segundo plano assim que a tela abre, para que o toque em Compartilhar abra direto o
  * compartilhar do Android (ele só abre logo depois de um toque).
  */
 import * as dados from '../dados.js';
@@ -15,7 +16,7 @@ import {
 } from '../ui.js';
 import { ehImportada, separarTipo } from '../regras.js';
 import { tipoENome } from './comum.js';
-import { situacaoDocumento, gerarDocumento } from '../gerar-pdf.js';
+import { situacaoDocumento, gerarDocumento, abrirPdf } from '../gerar-pdf.js';
 
 const ICONE_CERT = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F5F5F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path d="M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5"/></svg>';
 const ICONE_OLHO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -81,7 +82,7 @@ export function secaoArquivos(c) {
       ${tituloSecao('tit-via', 'Via da OS', 'via', os.ID, !!via.ultimo)}
       <div class="cartao arq-cartao">
         ${via.modificado ? faixa('Houve modificações depois do último compartilhamento, em ' + dataHora(via.ultimo.em) + '.') : ''}
-        ${linha(ICONE_DOC, 'OS ' + (os.Numero || '—'), 'PDF', 'data-abrir="via"')}
+        ${linha(ICONE_DOC, 'OS ' + (os.Numero || '—'), 'Imagem', 'data-abrir="via"')}
         ${botaoCompartilhar('Compartilhar', 'via', via.modificado)}
       </div>
     </section>`);
@@ -160,7 +161,7 @@ function gerar(v) {
 /** Gera em segundo plano, sem cobrir a tela (erros ficam para o toque). */
 const preparar = (v) => { gerar(v).catch(() => {}); };
 
-/** Os PDFs prontos ou, se ainda não estão, espera a geração (mostrando o carregando). */
+/** Os arquivos prontos ou, se ainda não estão, espera a geração (mostrando o carregando). */
 async function esperar(v) {
   const chave = chaveDe(v);
   if (prontos.has(chave)) return prontos.get(chave);
@@ -210,7 +211,7 @@ export async function compartilhar(v, redesenhar) {
   if (!ok || !arquivos) return;
   if (!podeCompartilhar(arquivos)) {
     arquivos.forEach(salvarNoAparelho);
-    mostrarErro('Este navegador não compartilha arquivos. Os PDFs foram baixados no aparelho: envie pelo WhatsApp a partir dos Downloads.', 'PDF baixado');
+    mostrarErro('Este navegador não compartilha arquivos. O documento foi baixado no aparelho: envie pelo WhatsApp a partir dos Downloads.', 'Documento baixado');
     await registrar(v, redesenhar);
     return;
   }
@@ -261,7 +262,7 @@ export function telaHistorico({ id, parte, raiz }) {
       ${versoes.length ? versoes.map((v, i) => {
         const titulo = dataHora(v.em);
         const linhas = documento === 'via'
-          ? linha(ICONE_DOC, 'OS ' + v.entrada.os.Numero, 'PDF', `data-abrir="${i}"`)
+          ? linha(ICONE_DOC, 'OS ' + v.entrada.os.Numero, 'Imagem', `data-abrir="${i}"`)
           : v.entrada.certificados.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="${i}" data-item="${esc(x.itemId)}"`, x.tipo)).join('');
         const n = documento === 'via' ? 1 : v.entrada.certificados.length;
         return `<section aria-labelledby="hist-${i}" class="secao-lista">
@@ -286,22 +287,7 @@ export function telaHistorico({ id, parte, raiz }) {
   return { pai: 'os/' + id };
 }
 
-// ---------- Visualizador de PDF (pdf.js, carregado só na primeira vez) ----------
-
-let pdfjs = null;
-function carregarPdfjs() {
-  if (!pdfjs) {
-    pdfjs = import('../vendor/pdfjs/pdf.min.mjs').then((m) => {
-      m.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
-      return m;
-    }).catch((erro) => {
-      pdfjs = null;
-      console.error('pdf.js', erro);
-      throw new Error('Não foi possível carregar o visualizador de PDF. Confira a internet e tente de novo.');
-    });
-  }
-  return pdfjs;
-}
+// ---------- Visualizador (a imagem da via; os certificados em PDF, com o pdf.js) ----------
 
 /** Título do visualizador: "OS 1950" ou "Certificado Autoclave OS 1950". */
 function tituloVisualizador(v, itemId) {
@@ -311,20 +297,17 @@ function tituloVisualizador(v, itemId) {
 }
 
 /**
- * Abre o PDF numa tela por cima do app, só para ver (sem baixar, imprimir nem compartilhar: o compartilhar
+ * Abre o documento numa tela por cima do app, só para ver (sem baixar, imprimir nem compartilhar: o compartilhar
  * fica nos botões da tela).
  * Na via, mostra a OS; nos certificados, só o do equipamento tocado.
  */
 async function abrir(v, itemId, redesenhar) {
   let arquivo;
-  let lib;
   const ok = await tentar(async () => {
     mostrarCarregando();
     try {
       const unico = v.documento === 'via' ? null : gerarDocumento(v.documento, v.entrada, v.imagens, { em: v.em, soItem: itemId });
-      let arquivos;
-      [lib, arquivos] = await Promise.all([carregarPdfjs(), unico || gerar(v)]);
-      [arquivo] = arquivos;
+      [arquivo] = await (unico || gerar(v));
     } finally {
       esconderCarregando();
     }
@@ -347,11 +330,13 @@ async function abrir(v, itemId, redesenhar) {
   const anterior = document.activeElement;
   let soltar = null;
   let doc = null;
+  let url = '';
   const fechar = () => {
     if (!tela.isConnected) return;
     tela.remove();
     window.removeEventListener('hashchange', fechar);
     if (doc) doc.destroy();
+    if (url) URL.revokeObjectURL(url);
     soltar();
     if (anterior && anterior.focus) anterior.focus({ preventScroll: true });
   };
@@ -364,10 +349,17 @@ async function abrir(v, itemId, redesenhar) {
 
   const area = tela.querySelector('.vis-paginas');
   try {
-    doc = await lib.getDocument({
-      data: new Uint8Array(await arquivo.arrayBuffer()),
-      standardFontDataUrl: new URL('../vendor/pdfjs/standard_fonts/', import.meta.url).href,
-    }).promise;
+    if (v.documento === 'via') {
+      // A mesma imagem que vai para o cliente.
+      const img = new Image();
+      img.alt = titulo;
+      url = URL.createObjectURL(arquivo);
+      img.src = url;
+      await img.decode();
+      area.replaceChildren(img);
+      return;
+    }
+    doc = await abrirPdf(await arquivo.arrayBuffer());
     area.innerHTML = '';
     // Renderiza com folga (2× a densidade da tela) para continuar nítido ao dar zoom com dois dedos.
     const largura = area.clientWidth - 16;
@@ -388,7 +380,7 @@ async function abrir(v, itemId, redesenhar) {
     }
   } catch (erro) {
     console.error('Visualizador', erro);
-    if (tela.isConnected) area.innerHTML = '<p class="vazio">Não foi possível mostrar o PDF. Use o botão Compartilhar da tela para abrir em outro app.</p>';
+    if (tela.isConnected) area.innerHTML = '<p class="vazio">Não foi possível mostrar o documento. Use o botão Compartilhar da tela para abrir em outro app.</p>';
   }
 }
 

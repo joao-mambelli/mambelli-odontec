@@ -294,7 +294,7 @@ export function telaAjustesPerfil({ raiz }) {
     if (!ok) return;
     estado[qual] = r.hash;
     imagens[qual] = { hash: r.hash, src: imagem };
-    avisoTexto = (qual === 'logo' ? 'Logo' : 'Assinatura') + ' atualizada. Vale para os próximos PDFs.';
+    avisoTexto = (qual === 'logo' ? 'Logo' : 'Assinatura') + ' atualizada. Vale para os próximos documentos.';
     redesenharMantendo(raiz, desenhar);
   }
 
@@ -310,7 +310,7 @@ export function telaAjustesPerfil({ raiz }) {
     const ok = await tentar(() => executar('salvarPerfil', { perfil }));
     if (!ok) return;
     inicial = fotoPerfil();
-    avisoTexto = 'Perfil salvo. Vale para os próximos PDFs.';
+    avisoTexto = 'Perfil salvo. Vale para os próximos documentos.';
     redesenharMantendo(raiz, desenhar);
   }
 

@@ -650,13 +650,14 @@ input[type="date"].campo { -webkit-appearance: none; appearance: none; display: 
 .btn.btn-gerar-alerta { border: 2px solid #9A4A06; color: #7F3D05; }
 .btn-link.btn-link-centro { align-self: center; min-height: 40px; padding: 0 8px; font-size: 0.875rem; }
 
-/* Visualizador de PDF */
+/* Visualizador da via da OS (imagem) e dos certificados (PDF) */
 .visualizador { position: fixed; inset: 0; z-index: 880; background: #3D4642; display: flex; flex-direction: column; }
 .vis-cab { flex-shrink: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; padding: calc(8px + env(safe-area-inset-top)) 8px 8px; background: #FFFFFF; border-bottom: 1px solid var(--borda); }
 .vis-cab .btn-voltar { color: var(--texto); }
 .vis-titulo { font-size: 0.875rem; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vis-paginas { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: scroll; padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.vis-paginas canvas { max-width: 100%; height: auto; background: #FFFFFF; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); flex-shrink: 0; }
+.vis-paginas img { width: 100%; }
+.vis-paginas canvas, .vis-paginas img { max-width: 100%; height: auto; background: #FFFFFF; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); flex-shrink: 0; }
 .vis-paginas .vazio { color: #FFFFFF; }
 .vis-carregando { margin: auto; width: 44px; height: 44px; border-radius: 22px; border: 4px solid rgba(255, 255, 255, 0.25); border-top-color: #FFFFFF; box-sizing: border-box; animation: girar 0.9s linear infinite; }
 .cartao-item { width: 100%; text-align: left; font: inherit; color: var(--texto); padding: 12px 14px; display: flex; align-items: center; gap: 10px; }

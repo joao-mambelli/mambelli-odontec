@@ -1,6 +1,6 @@
 # Mambelli Odontec
 
-Aplicativo (PWA) para um técnico em manutenção de equipamentos odontológicos (autoclaves, compressores e outros) organizar o trabalho a partir da **ordem de serviço (OS)**: clientes, equipamentos, procedimentos e valores, a via da OS e os certificados de manutenção em PDF, validade e garantia, histórico de serviços e estatísticas de faturamento.
+Aplicativo (PWA) para um técnico em manutenção de equipamentos odontológicos (autoclaves, compressores e outros) organizar o trabalho a partir da **ordem de serviço (OS)**: clientes, equipamentos, procedimentos e valores, a via da OS (imagem) e os certificados de manutenção (PDF), validade e garantia, histórico de serviços e estatísticas de faturamento.
 
 Feito como atividade extensionista da disciplina **Projeto de Extensão I** do curso de Análise e Desenvolvimento de Sistemas (Anhanguera), para a MAMBELLI ODONTEC.
 
@@ -8,7 +8,7 @@ Feito como atividade extensionista da disciplina **Projeto de Extensão I** do c
 
 - **Ordens de serviço**: número automático e sequencial; tipos (retirada, conserto local, manutenção corretiva e preventiva, cortesia, orçamento, garantia, instrução de uso); um ou mais equipamentos do cliente, cada um com seus procedimentos, e procedimentos gerais (deslocamento, visita, pedágio…); quantidade × valor, valor customizado por equipamento e total.
 - **Situação e pagamento**: OS aberta, concluída ou reaberta; pagamento a pagar ou pago, com a data de cada um (hoje já preenchida, pode mudar). A mesma OS pode ir ao cliente como orçamento, depois "a pagar" e por fim paga, servindo de recibo.
-- **Documentos em PDF**, gerados no próprio celular: a via da OS e os certificados de manutenção (com ou sem assinatura). O botão Compartilhar envia o arquivo pelo compartilhar do Android.
+- **Documentos** gerados no próprio celular: a via da OS em imagem (PNG) e os certificados de manutenção em PDF (com ou sem assinatura). O botão Compartilhar envia o arquivo pelo compartilhar do Android.
 - **Histórico de compartilhamentos**: cada envio guarda uma "foto" dos dados impressos. Se algo muda depois, o app avisa e oferece uma nova versão; as versões antigas podem ser abertas de novo.
 - **Validade e garantia**: concluir uma OS preventiva ou corretiva renova a validade do equipamento; a lista mostra o que está na validade, vencendo ou vencido.
 - **Cadastros**: clientes (endereço pelo CEP, WhatsApp, formas de pagamento), equipamentos (tipo, marca, modelo, nº de série ou patrimônio, tensão, fabricação) e, em Ajustes, tipos de equipamento, catálogo de procedimentos e o perfil da empresa (logo e assinatura).
@@ -23,11 +23,11 @@ Feito como atividade extensionista da disciplina **Projeto de Extensão I** do c
 Celular (PWA no GitHub Pages)
    ├─ Firebase Authentication: login com a conta Google (uma vez no aparelho)
    ├─ Cloud Firestore: todos os dados, com cópia no aparelho para uso sem internet
-   └─ pdfmake / pdf.js: gera e mostra os PDFs no próprio celular (nada é guardado em servidor de arquivos)
+   └─ pdfmake / pdf.js: gera e mostra os documentos no próprio celular (nada é guardado em servidor de arquivos)
 ```
 
 - **Sem backend próprio e sem etapa de construção**: HTML, CSS e JavaScript puros (módulos ES), servidos como estão. As telas mudam pelo endereço (`#/os`, `#/cliente/…`), então o voltar do Android funciona.
-- **Plano gratuito do Firebase** (Spark): só Authentication e Firestore. Os PDFs não são guardados; logo, assinatura e artes dos certificados ficam em documentos do Firestore (`imagens/{hash}`, uma vez por versão).
+- **Plano gratuito do Firebase** (Spark): só Authentication e Firestore. Os documentos não são guardados; logo, assinatura e artes dos certificados ficam em documentos do Firestore (`imagens/{hash}`, uma vez por versão).
 - **Instalável**: `manifest.webmanifest` e `sw.js` (o service worker guarda os arquivos do app).
 - **Listas paginadas** (20 por vez, com rolagem infinita) e busca pelo começo de qualquer palavra.
 
@@ -61,7 +61,7 @@ Celular (PWA no GitHub Pages)
 | `js/acoes.js` | Gravações (cliente, equipamento, OS, pagamento, lixeiras, compartilhamentos, Ajustes), cada uma numa gravação conjunta |
 | `js/modelo.js` | Validações e campos derivados guardados nos documentos |
 | `js/regras.js` | Regras puras: datas, validade, valores, textos e máscaras |
-| `js/gerar-pdf.js`, `js/pdf-os.js`, `js/pdf-certificado.js` | Geração dos PDFs da via da OS e dos certificados |
+| `js/gerar-pdf.js`, `js/pdf-os.js`, `js/pdf-certificado.js` | Geração da via da OS (montada em PDF e convertida em imagem) e dos certificados (PDF) |
 | `js/teclado.js`, `js/teclado-valor.js` | Comportamento do teclado do celular e o teclado numérico do app |
 | `js/ui.js`, `js/telas/` | Peças de tela e uma tela (ou grupo de telas) por arquivo |
 | `js/config.js` | Configuração pública do Firebase; em `localhost` o app usa os emuladores |

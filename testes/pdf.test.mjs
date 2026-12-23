@@ -1,7 +1,7 @@
-/** Entrada e textos dos PDFs gerados no aparelho (js/gerar-pdf.js). */
+/** Entrada, textos e medidas dos documentos gerados no aparelho (js/gerar-pdf.js). */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { entradaVia, textoParaPdf, definicaoParaPdf } from '../js/gerar-pdf.js';
+import { entradaVia, textoParaPdf, definicaoParaPdf, medidasImagem } from '../js/gerar-pdf.js';
 import { definicaoOS } from '../js/pdf-os.js';
 import { pagamentoOS, tiposDaOS } from '../js/regras.js';
 
@@ -17,6 +17,14 @@ test('via da OS: a entrada leva o que a etiqueta do pagamento e os tipos precisa
   assert.equal(pagamentoOS(entradaVia(osCompleta({ Total: 0 })).os), 'semcobranca');
   assert.equal(pagamentoOS(entradaVia(osCompleta({ Tipos: 'Cortesia' })).os), 'semcobranca');
   assert.deepEqual(tiposDaOS(entradaVia(osCompleta()).os), ['Manutenção preventiva']);
+});
+
+test('imagem da OS: 3× a largura do design; OS muito comprida cabe no limite do canvas', () => {
+  const comum = medidasImagem(315, 900);
+  assert.deepEqual([comum.largura, comum.altura], [1260, 3600]);
+  const comprida = medidasImagem(315, 8000);
+  assert.equal(comprida.altura, 16000);
+  assert.equal(comprida.largura, 630);
 });
 
 test('PDF: letras fora da fonte viram as equivalentes ("N⁰" → "Nº")', () => {

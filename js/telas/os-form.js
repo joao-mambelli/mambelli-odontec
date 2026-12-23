@@ -462,7 +462,7 @@ export function telaItemOS({ raiz }) {
               <div class="campo campo-reais campo-total${it.customOn ? ' editado' : ''}"><span aria-hidden="true">R$</span><input id="valor-total" type="text" inputmode="none" placeholder="0,00" value="${esc(it.customOn ? it.ValorCustomizado : paraCampo(soma))}" aria-label="Total do equipamento">${it.customOn ? '' : `<span class="lapis-total" aria-hidden="true">${icone.lapis()}</span>`}</div>
             </div>
             <div class="extras-total"${it.customOn ? '' : ' hidden'}>
-              <span class="dica">No PDF da OS, os valores dos procedimentos não serão exibidos.</span>
+              <span class="dica">Na via da OS, os valores dos procedimentos não serão exibidos.</span>
               <button type="button" class="btn btn-secundario btn-desfazer-total" data-desfazer-total>${icone.renovar()}Voltar ao cálculo automático</button>
             </div>
           </div>

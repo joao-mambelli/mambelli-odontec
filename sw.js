@@ -5,10 +5,10 @@
  * o cache HTTP do navegador (cache: 'no-cache' revalida com o servidor): senão, logo depois de
  * publicar, o celular podia montar a versão nova com arquivos antigos.
  * Os pedidos ao Firebase (Firestore e login, em outros endereços) e ao ViaCEP nunca passam por aqui: o Firestore
- * guarda a própria cópia dos dados no aparelho. O gerador de PDF (js/vendor/pdfmake*.js), o visualizador (js/vendor/pdfjs)
- * e as fontes do PDF não entram na lista: são guardados na primeira vez em que a OS em PDF é gerada.
+ * guarda a própria cópia dos dados no aparelho. O gerador de PDF (js/vendor/pdfmake*.js), o pdf.js (js/vendor/pdfjs:
+ * imagem da OS e visualizador) e as fontes não entram na lista: são guardados na primeira vez em que a via da OS é gerada.
  */
-const VERSAO = 'odontec-v126'; // mudar junto com VERSAO_APP em js/ui.js
+const VERSAO = 'odontec-v127'; // mudar junto com VERSAO_APP em js/ui.js
 const ARQUIVOS = [
   './',
   './index.html',

@@ -5,7 +5,7 @@
 import { corSobreposta } from './regras.js';
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 126;
+export const VERSAO_APP = 127;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -155,7 +155,7 @@ function pararDeVigiar() {
 // A barra de notificações usa a cor do theme-color, que acompanha o que está no topo da tela:
 // - o cabeçalho (#D1EDE9); sem internet, a faixa de aviso (#FDF1E0);
 // - nas telas sem cabeçalho (entrar, falha ao carregar), o fundo da tela (#F4F5F3);
-// - no visualizador de PDF, o cabeçalho branco dele.
+// - no visualizador de documentos, o cabeçalho branco dele.
 // Cada fundo escuro aberto por cima (filtros, folhas e janelas, puxar para recarregar, "Carregando")
 // escurece a barra na mesma medida que escurece a tela. A cor é recalculada sempre que um desses
 // elementos entra, sai ou abre/fecha (vigia abaixo), então qualquer folha nova já escurece a barra.
