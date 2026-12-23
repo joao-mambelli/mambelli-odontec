@@ -12,10 +12,11 @@ import * as dados from './dados.js';
 import {
   agora, novoId, validarCliente, buscaCliente, proximoVencimento, SEM_VENCIMENTO, validarEquipamento,
   validarOS, derivadosOS, servicoDoEquipamento, validadeDoMapa, contabilOS, deltaEstatisticas, validarTipo,
-  validarProcedimento, validarPerfil, lerForma, SITUACAO, ofertaCadastro, montarCadastro, lerDataEscolhida,
+  validarProcedimento, validarPerfil, SITUACAO, ofertaCadastro, montarCadastro, lerDataEscolhida,
+  lerPagamento, ordenarPagamentos, camposPagamento, lerValor,
   camposTipoRenomeado, renomearNoContabilizado, deltaRenomearTipo,
 } from './modelo.js';
-import { ativo } from './regras.js';
+import { ativo, pagamentosDaOS, subtotalOS, numero as emNumero } from './regras.js';
 
 const ESPERA_SERVIDOR = 4000;
 let avisarErro = (erro) => console.error(erro);
@@ -170,8 +171,9 @@ async function efeitosDaOS(m, osAntes, osDepois) {
   m.mudar('os', osDepois.ID, { contabilizado: depois });
 }
 
-/** Campos derivados (consultas) da OS, gravados junto com os dados. */
+/** Campos derivados (consultas e resumo dos pagamentos) da OS, gravados junto com os dados. */
 function comDerivados(os) {
+  Object.assign(os, camposPagamento(os));
   return Object.assign(os, derivadosOS(os));
 }
 
@@ -359,21 +361,25 @@ async function salvarOS({ os: dadosOS }) {
   if (atual.Situacao === SITUACAO.concluida) throw new Error('A OS está concluída. Reabra para editar.');
   if (dadosOS.ClienteID !== atual.ClienteID) throw new Error('O cliente da OS não pode mudar.');
   const ctx = await contextoOS(m, dadosOS, antes);
-  const v = validarOS(dadosOS, atual.Numero, ctx, antes.itens || []);
-  const novo = comDerivados({ ...atual, ...v.campos, Total: v.total, itens: v.itens, procedimentos: v.procedimentos, AtualizadoEm: agora() });
+  const v = validarOS(dadosOS, atual.Numero, ctx, antes.itens || [], atual.Acrescimo);
+  // Paga antes da versão 128: com o total diferente, o que já foi pago vira a lista (e a OS pode ficar paga em parte).
+  const pagamentos = !Array.isArray(antes.Pagamentos) && v.total !== emNumero(antes.Total) ? { Pagamentos: pagamentosDaOS(antes) } : {};
+  const novo = comDerivados({
+    ...atual, ...v.campos, ...pagamentos, Total: v.total, itens: v.itens, procedimentos: v.procedimentos, AtualizadoEm: agora(),
+  });
   m.mudar('os', atual.ID, novo);
   await efeitosDaOS(m, antes, m.docs.get('os/' + atual.ID).rec);
   await m.enviar();
   return { id: atual.ID };
 }
 
-/** Muda campos da OS e recalcula tudo o que depende dela. conferir(os): lança erro se a ação não vale. */
+/** Muda campos da OS (ou os que campos(os) devolver) e recalcula tudo o que depende dela. conferir(os): lança erro se a ação não vale. */
 async function mudarOS(id, conferir, campos) {
   const m = new Mudancas();
   const atual = await m.pegar('os', id);
   const antes = copia(atual);
   conferir(atual);
-  m.mudar('os', id, comDerivados({ ...atual, ...campos }));
+  m.mudar('os', id, comDerivados({ ...atual, ...(typeof campos === 'function' ? campos(antes) : campos) }));
   await efeitosDaOS(m, antes, m.docs.get('os/' + id).rec);
   await m.enviar();
   return { id };
@@ -392,12 +398,34 @@ const reabrirOS = ({ id }) => mudarOS(id, (os) => {
   if (os.Situacao !== SITUACAO.concluida) throw new Error('Só uma OS concluída pode ser reaberta.');
 }, { Situacao: SITUACAO.reaberta, AtualizadoEm: agora() });
 
-/** data: dia do pagamento escolhido na folha ('aaaa-mm-dd'; vazio: hoje). Desmarcar apaga a data. */
-function marcarPagaOS({ id, paga, forma, data }) {
-  const campos = { Paga: paga ? 'TRUE' : 'FALSE', DataPagamento: paga ? lerDataEscolhida(data, 'Data do pagamento') : '', AtualizadoEm: agora() };
-  if (forma !== undefined && forma !== null) campos.FormaPagamento = lerForma(forma);
-  return mudarOS(id, () => {}, campos);
+/** Muda a lista de pagamentos (mudar(lista) → lista nova) e, se vierem, o desconto e o acréscimo da OS. */
+function mudarPagamentos(id, mudar, { desconto, acrescimo } = {}) {
+  return mudarOS(id, (os) => {
+    if (os.ExcluidoEm) throw new Error('Esta OS está excluída.');
+  }, (os) => {
+    const campos = { Pagamentos: ordenarPagamentos(mudar(pagamentosDaOS(os))), AtualizadoEm: agora() };
+    if (desconto === undefined && acrescimo === undefined) return campos;
+    const d = lerValor(desconto) || 0;
+    const a = lerValor(acrescimo) || 0;
+    return { ...campos, Desconto: d, Acrescimo: a, Total: Math.max(0, Math.round((subtotalOS(os) - d + a) * 100) / 100) };
+  });
 }
+
+/** Registra um pagamento, ou muda o que tem o mesmo ID. pagamento: ver lerPagamento; null muda só o desconto e o acréscimo. */
+function salvarPagamento({ id, pagamento, desconto, acrescimo }) {
+  return mudarPagamentos(id, (lista) => {
+    if (!pagamento) return lista;
+    if (!pagamento.ID) return [...lista, lerPagamento(pagamento)];
+    if (!lista.some((p) => p.ID === pagamento.ID)) throw new Error('Pagamento não encontrado.');
+    return lista.map((p) => (p.ID === pagamento.ID ? lerPagamento(pagamento) : p));
+  }, { desconto, acrescimo });
+}
+
+/** Tira o pagamento da OS. O desconto e o acréscimo continuam. */
+const excluirPagamento = ({ id, pagamentoId }) => mudarPagamentos(id, (lista) => {
+  if (!lista.some((p) => p.ID === pagamentoId)) throw new Error('Pagamento não encontrado.');
+  return lista.filter((p) => p.ID !== pagamentoId);
+});
 
 const excluirOS = ({ id }) => mudarOS(id, (os) => {
   if (os.ExcluidoEm) throw new Error('Esta OS já está excluída.');
@@ -631,7 +659,8 @@ const ACOES = {
   salvarOS,
   concluirOS,
   reabrirOS,
-  marcarPagaOS,
+  salvarPagamento,
+  excluirPagamento,
   excluirOS,
   restaurarOS,
   registrarCompartilhamento,

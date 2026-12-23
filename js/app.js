@@ -26,6 +26,7 @@ import {
 import { telaOrdens, telaOSExcluidas, zerarOrdens } from './telas/os-lista.js';
 import { telaNovaOS, telaEditarOS, telaFormOS, telaItemOS, telaProcOS } from './telas/os-form.js';
 import { telaOS } from './telas/os-detalhe.js';
+import { telaPagamento } from './telas/pagamento.js';
 import { telaHistorico } from './telas/arquivos.js';
 
 const ROTAS = [
@@ -47,6 +48,7 @@ const ROTAS = [
   [/^os\/form\/proc\/(geral|item)$/, telaProcOS],
   [/^os\/(\w+)$/, telaOS],
   [/^os\/(\w+)\/editar$/, telaEditarOS],
+  [/^os\/(\w+)\/pagamento(?:\/(\w+))?$/, telaPagamento],
   [/^os\/(\w+)\/historico\/(via|certificados)$/, telaHistorico],
   [/^ajustes$/, telaAjustes],
   [/^ajustes\/tipos$/, telaAjustesTipos],

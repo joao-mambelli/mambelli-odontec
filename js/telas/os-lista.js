@@ -4,7 +4,7 @@ import { executar } from '../acoes.js';
 import { tentar, textoErro } from '../app.js';
 import { esc, icone, chip, barraInferior, pegarAviso, aviso, abrirFolha, cabecalho, mostrarErro } from '../ui.js';
 import {
-  tiposDaOS, pagamentoOS, TEXTO_PAGAMENTO, formatarReais, numero,
+  tiposDaOS, pagamentoOS, faltaReceber, TEXTO_PAGAMENTO, formatarReais, numero,
 } from '../regras.js';
 import { redesenharMantendo, ligarResumoCompacto, painelFlutuante } from './comum.js';
 
@@ -24,7 +24,7 @@ export function seloSituacao(os, grande = false) {
   return `<span class="selo ${classe}${grande ? ' selo-medio' : ''}">${esc(os.Situacao)}</span>`;
 }
 
-/** Chip de pagamento (contorno: Não pago, Pago, Sem cobrança). */
+/** Chip de pagamento (contorno: Não pago, Pago em parte, Pago, Sem cobrança). */
 export function seloPagamento(os, grande = false) {
   const pg = pagamentoOS(os);
   return `<span class="selo selo-pg pg-${pg}${grande ? ' selo-medio' : ''}">${esc(TEXTO_PAGAMENTO[pg])}</span>`;
@@ -60,6 +60,7 @@ export function cartaoOS(os, { comCliente = true } = {}) {
       <span class="sub-peq">${os.DataExpedicao ? 'Expedição ' + esc(os.DataExpedicao) : ''}</span>
       <span class="forte">${esc(formatarReais(numero(os.Total)))}</span>
     </div>
+    ${pagamentoOS(os) === 'parte' ? `<span class="falta">Falta ${esc(formatarReais(faltaReceber(os)))}</span>` : ''}
   </a>`;
 }
 
@@ -88,12 +89,13 @@ export function telaOrdens({ raiz }) {
   let espera = null;
 
   // O resumo conta, no servidor, só as OS que passam pela busca e pelos filtros ("–" sem internet).
-  // Quadrado 2×2: na linha de cima a situação, na de baixo o pagamento.
+  // Na linha de cima a situação (2 quadros), na de baixo o pagamento (3).
   function resumoHtml(r) {
     const n = (k) => (r ? r[k] : '–');
     return `<div class="resumo-item r-aberta"><span class="n">${n('abertas')}</span><span class="r">Abertas</span></div>
         <div class="resumo-item r-concluida"><span class="n">${n('concluidas')}</span><span class="r">Concluídas</span></div>
         <div class="resumo-item r-naopaga"><span class="n">${n('pendentes')}</span><span class="r">Não pagas</span></div>
+        <div class="resumo-item r-parte"><span class="n">${n('emParte')}</span><span class="r">Em parte</span></div>
         <div class="resumo-item r-paga"><span class="n">${n('pagas')}</span><span class="r">Pagas</span></div>`;
   }
 
@@ -172,7 +174,7 @@ export function telaOrdens({ raiz }) {
       </header>
       <div class="area-lista">
       <div class="topo-lista">
-      <section aria-label="Resumo" class="resumo">${resumoHtml(lista.resumo)}</section>
+      <section aria-label="Resumo" class="resumo resumo-cinco">${resumoHtml(lista.resumo)}</section>
       <div class="linha-busca">
         <button type="button" class="btn-filtro${destaque ? ' sel' : ''}" data-filtros aria-expanded="${estado.aberto}" aria-label="Filtros">
           ${icone.filtro()}
@@ -204,7 +206,7 @@ export function telaOrdens({ raiz }) {
   // Filtros numa janela flutuante, logo abaixo da busca (fica fora da tela: escolher um filtro
   // redesenha a lista sem reabrir a janela nem repetir a animação).
   // Situação e pagamento: um pontinho com a cor do selo antes do nome.
-  const COR_FILTRO = { Aberta: 'aberta', Reaberta: 'aberta', 'Concluída': 'concluida', Pago: 'paga', 'Não pago': 'naopaga', 'Sem cobrança': 'semcobranca' };
+  const COR_FILTRO = { Aberta: 'aberta', Reaberta: 'aberta', 'Concluída': 'concluida', Pago: 'paga', 'Pago em parte': 'parte', 'Não pago': 'naopaga', 'Sem cobrança': 'semcobranca' };
   const chipFiltro = (chave, v) => {
     const sel = estado[chave].includes(v);
     const cor = (chave === 'situacao' || chave === 'pagamento') && COR_FILTRO[v];

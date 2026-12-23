@@ -19,6 +19,27 @@ test('via da OS: a entrada leva o que a etiqueta do pagamento e os tipos precisa
   assert.deepEqual(tiposDaOS(entradaVia(osCompleta()).os), ['Manutenção preventiva']);
 });
 
+test('via da OS: desconto, acréscimo, pagamentos e o que falta; nunca os juros nem o valor recebido', () => {
+  const c = osCompleta({
+    Total: 960, Acrescimo: 60, Pagamentos: [{
+      ID: 'g1', Valor: 320, Data: '23/12/2026', Formas: 'Cartão de crédito', Cartao: { Parcelas: 6, Juros: 'eu', Recebido: 301, Recebimento: 'avista' },
+    }],
+  });
+  c.gerais = [{ Nome: 'PLACA', Quantidade: 1, ValorUnitario: 900 }];
+  const entrada = entradaVia(c);
+  assert.equal(pagamentoOS(entrada.os), 'parte');
+  assert.ok(!JSON.stringify(entrada).includes('301'));
+  const textos = (os) => JSON.stringify(definicaoOS({ ...entrada, os, geraCertificado: () => false }).content).replace(/\u00a0/g, ' ');
+  const t = textos(entrada.os);
+  ['Subtotal', 'Acréscimo por parcelamento', '+ R$ 60,00', 'R$ 960,00', 'Pago em parte', '23/12/2026 · Cartão de crédito', 'Restante a pagar', 'R$ 640,00']
+    .forEach((x) => assert.ok(t.includes(x), x));
+  assert.ok(!t.includes('Desconto'));
+  assert.ok(!textos({ ...entrada.os, Pagamentos: [{ Valor: 960, Data: '23/12/2026', Formas: 'Pix' }] }).includes('Restante'));
+  // OS sem acréscimo nem lista de pagamentos: nenhum campo a mais (a impressão das já compartilhadas não muda).
+  const antiga = entradaVia(osCompleta({ Paga: 'TRUE' })).os;
+  assert.ok(!('Acrescimo' in antiga) && !('Pagamentos' in antiga));
+});
+
 test('imagem da OS: 3× a largura do design; OS muito comprida cabe no limite do canvas', () => {
   const comum = medidasImagem(315, 900);
   assert.deepEqual([comum.largura, comum.altura], [1260, 3600]);

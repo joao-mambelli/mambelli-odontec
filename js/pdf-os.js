@@ -12,7 +12,7 @@
  */
 import {
   nomeEquipamento, marcaModelo, textoIdentificacao, valorItem, valorProcedimento, textoQuantidade, formatarReais, totaisOS,
-  pagamentoOS, tiposDaOS, temCustomizado, numero, lerGarantia, textoMeses, validaAteMesAno, formatarData, hojeMeioDia,
+  pagamentoOS, pagamentosDaOS, faltaReceber, listaSeparada, tiposDaOS, temCustomizado, numero, lerGarantia, textoMeses, validaAteMesAno, formatarData, hojeMeioDia,
 } from './regras.js';
 
 const px = (n) => n * 0.75;
@@ -25,6 +25,7 @@ const COR = {
 };
 const ETIQUETA = {
   pendente: { texto: 'A pagar', fundo: '#FCEBD9', cor: '#7A4200' },
+  parte: { texto: 'Pago em parte', fundo: '#F1EBFA', cor: '#5B3392' },
   paga: { texto: 'Pago', fundo: '#E3F1EF', cor: '#0A4545' },
   semcobranca: { texto: 'Sem cobrança', fundo: '#ECEEED', cor: '#3E4743' },
 };
@@ -175,9 +176,10 @@ const ENTRE_SECOES = px(18);
  */
 export function definicaoOS(d, medidas = null) {
   const { os, itens, gerais, cliente, perfil } = d;
-  const tot = totaisOS(itens, gerais, os.Desconto);
+  const tot = totaisOS(itens, gerais, os.Desconto, os.Acrescimo);
   const subtotal = tot.equipamentos + tot.gerais;
-  const pagamento = ETIQUETA[pagamentoOS(os)];
+  const situacao = pagamentoOS(os);
+  const pagamento = ETIQUETA[situacao];
 
   const empresa = [{ text: perfil.nome || '', bold: true }];
   if (perfil.cnpj) empresa.push(pequeno('CNPJ ' + String(perfil.cnpj).replace(/^cnpj\s*/i, '')));
@@ -207,7 +209,9 @@ export function definicaoOS(d, medidas = null) {
 
   const linhaValor = (rotulo, valor) => [{ text: rotulo, color: COR.cinza }, { text: valor, alignment: 'right', noWrap: true }];
   const totais = [];
-  if (tot.desconto) totais.push(linhaValor('Subtotal', reais(subtotal)), linhaValor('Desconto', '− ' + reais(tot.desconto)));
+  if (tot.desconto || tot.acrescimo) totais.push(linhaValor('Subtotal', reais(subtotal)));
+  if (tot.desconto) totais.push(linhaValor('Desconto', '− ' + reais(tot.desconto)));
+  if (tot.acrescimo) totais.push(linhaValor('Acréscimo por parcelamento', '+ ' + reais(tot.acrescimo)));
   totais.push([
     { text: 'Total', fontSize: px(15), bold: true, verticalAlignment: 'bottom' },
     { text: reais(tot.total), fontSize: px(22), bold: true, lineHeight: 1.2, alignment: 'right', noWrap: true },
@@ -220,7 +224,13 @@ export function definicaoOS(d, medidas = null) {
       margin: [ESPACO_ETIQUETA.x, ESPACO_ETIQUETA.y, ESPACO_ETIQUETA.x, ESPACO_ETIQUETA.y],
     },
   ];
-  const linhaTotal = tot.desconto ? 2 : 0;
+  const linhaTotal = totais.length - 1;
+  // Pagamentos recebidos (só nas OS com a lista de pagamentos: a via das antigas não muda) e o que falta.
+  const pagos = situacao !== 'semcobranca' && Array.isArray(os.Pagamentos) ? pagamentosDaOS(os)
+    .map((p) => linhaValor([p.Data, listaSeparada(p.Formas).join(', ')].filter(Boolean).join(' · '), reais(numero(p.Valor)))) : [];
+  if (situacao === 'parte') {
+    pagos.push([{ text: 'Restante a pagar', bold: true }, { text: reais(faltaReceber(os)), bold: true, alignment: 'right', noWrap: true }]);
+  }
 
   const conteudo = [
     // Cabeçalho: logo à esquerda, empresa à direita.
@@ -263,10 +273,10 @@ export function definicaoOS(d, medidas = null) {
       table: { widths: ['*', 'auto'], body: totais },
       layout: {
         ...SEM_BORDAS,
-        hLineWidth: (i) => (tot.desconto && i === linhaTotal ? px(1.5) : 0),
+        hLineWidth: (i) => (linhaTotal && i === linhaTotal ? px(1.5) : 0),
         hLineColor: () => COR.texto,
-        paddingTop: (i) => (i === 0 ? 0 : tot.desconto && i === linhaTotal ? px(8) : px(6)),
-        paddingBottom: (i) => (tot.desconto && i === linhaTotal - 1 ? px(6) : 0),
+        paddingTop: (i) => (i === 0 ? 0 : i === linhaTotal ? px(8) : px(6)),
+        paddingBottom: (i) => (linhaTotal && i === linhaTotal - 1 ? px(6) : 0),
         paddingLeft: (i) => (i === 1 ? px(12) : 0),
       },
       margin: [px(12), 0, px(12), 0],
@@ -274,8 +284,19 @@ export function definicaoOS(d, medidas = null) {
     {
       table: { widths: ['*', 'auto'], body: [linhaPagamento] },
       layout: { ...SEM_BORDAS, paddingLeft: (i) => (i === 1 ? px(12) : 0) },
-      margin: [px(12), px(6), px(12), ENTRE_SECOES],
+      margin: [px(12), px(6), px(12), pagos.length ? px(12) : ENTRE_SECOES],
     },
+    ...(pagos.length ? [{
+      table: { widths: ['*', 'auto'], body: pagos },
+      layout: {
+        ...SEM_BORDAS,
+        hLineWidth: (i) => (i === 0 ? px(1) : 0),
+        hLineColor: () => COR.linha,
+        paddingTop: (i) => (i === 0 ? px(10) : px(6)),
+        paddingLeft: (i) => (i === 1 ? px(12) : 0),
+      },
+      margin: [px(12), 0, px(12), ENTRE_SECOES],
+    }] : []),
   ];
 
   if (os.Observacoes) {

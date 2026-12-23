@@ -125,7 +125,7 @@ test('abrir, concluir, pagar, reabrir e excluir a OS: validades e estatísticas 
   assert.equal(est.porProc.Laudo, 1);
 
   // Paga em janeiro de 2027: o valor passa para o "pago" de janeiro de 2027.
-  await executar('marcarPagaOS', { id: '1950', paga: true, forma: 'Pix', data: '2027-01-05' });
+  await executar('salvarPagamento', { id: '1950', pagamento: { Valor: 400, Formas: 'Pix', Data: '2027-01-05' } });
   est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
   assert.equal(est.naoPagoMes[12], 0);
   assert.equal(est.faturado, 40000);
@@ -135,13 +135,13 @@ test('abrir, concluir, pagar, reabrir e excluir a OS: validades e estatísticas 
   assert.equal(os.DataPagamento, '05/01/2027');
   assert.deepEqual((await dados.osDoMes('valor', 2027, 1)).map((o) => o.ID), ['1950']);
   assert.deepEqual(await dados.osDoMes('valor', 2026, 12), []);
-  // Desmarcar apaga a data e volta para o "não pago" de dezembro.
-  await executar('marcarPagaOS', { id: '1950', paga: false });
+  // Excluir o pagamento apaga a data e volta para o "não pago" de dezembro.
+  await executar('excluirPagamento', { id: '1950', pagamentoId: os.Pagamentos[0].ID });
   os = (await getDoc(doc(db, 'os/1950'))).data();
   assert.equal(os.DataPagamento, '');
   assert.equal((await getDoc(doc(db, 'estatisticas/2027'))).data().pagoMes[1], 0);
   assert.equal((await getDoc(doc(db, 'estatisticas/2026'))).data().naoPagoMes[12], 40000);
-  await executar('marcarPagaOS', { id: '1950', paga: true, forma: 'Pix', data: '2027-01-05' });
+  await executar('salvarPagamento', { id: '1950', pagamento: { Valor: 400, Formas: 'Pix', Data: '2027-01-05' } });
 
   await executar('reabrirOS', { id: '1950' });
   est = (await getDoc(doc(db, 'estatisticas/2026'))).data();
@@ -207,9 +207,10 @@ test('listas: páginas, busca pelo começo da palavra e resumo contado no servid
   assert.deepEqual(dados.itensOS(lista).map((o) => o.ID), ['1952', '1951', '1950']);
   assert.equal(lista.fim, true);
   const resumo = await dados.resumoOS(lista.filtros);
-  assert.deepEqual(resumo, { abertas: 2, pendentes: 3, concluidas: 1, pagas: 0 });
+  // A 1950 foi paga e depois editada para um total menor: continua paga.
+  assert.deepEqual(resumo, { abertas: 2, pendentes: 2, concluidas: 1, emParte: 0, pagas: 1 });
   const soConcluidas = await dados.resumoOS({ ...lista.filtros, situacao: ['Concluída'] });
-  assert.deepEqual(soConcluidas, { abertas: 0, pendentes: 1, concluidas: 1, pagas: 0 });
+  assert.deepEqual(soConcluidas, { abertas: 0, pendentes: 0, concluidas: 1, emParte: 0, pagas: 1 });
   const nada = dados.listaOS({ busca: 'xyz', situacao: [], pagamento: [], tipo: [], ano: [], mes: [] });
   await dados.maisOS(nada);
   assert.equal(nada.itens.length, 0);
@@ -220,6 +221,58 @@ test('listas: páginas, busca pelo começo da palavra e resumo contado no servid
   const clientes = dados.listaClientes('123');
   await dados.maisClientes(clientes);
   assert.deepEqual(dados.itensClientes(clientes).map((c) => c.Nome), ['CLÍNICA SORRISO']);
+});
+
+test('pagamento parcelado: desconto, acréscimo, edição, cartão mês a mês, exclusão e a OS paga do formato antigo', opcoes, async () => {
+  const ler = async (id) => (await getDoc(doc(db, 'os', id))).data();
+  const est = async (ano) => (await getDoc(doc(db, 'estatisticas', String(ano)))).data() || {};
+  const base26 = (await est(2026)).naoPagoMes[12];
+  // OS 1952: R$ 20,00 (10 km). Acréscimo de 10 e primeira parcela de 12.
+  await executar('salvarPagamento', { id: '1952', pagamento: { Valor: 12, Formas: 'Pix', Data: '2026-12-23' }, desconto: '', acrescimo: 10 });
+  let os = await ler('1952');
+  assert.deepEqual([os.Total, os.Acrescimo, os.pg, os.Paga], [30, 10, 'parte', 'FALSE']);
+  assert.equal((await est(2026)).naoPagoMes[12], base26 - 2000 + 1800);
+  assert.equal((await dados.resumoOS({ busca: '', situacao: [], pagamento: [], tipo: [], ano: [], mes: [] })).emParte, 1);
+  // O resto no cartão, em 3x mês a mês, com os juros do técnico: 18 viram 15 líquidos, 5 por mês a partir de janeiro de 2028.
+  await executar('salvarPagamento', { id: '1952', desconto: 0, acrescimo: 10, pagamento: {
+    Valor: 18, Formas: 'Cartão de crédito', Data: '2026-12-23', Cartao: { Parcelas: 3, Juros: 'eu', Recebido: 15, Recebimento: 'mensal', PrimeiraParcela: '2028-01-23' } } });
+  os = await ler('1952');
+  assert.equal(os.pg, 'paga');
+  assert.deepEqual(os.mesesValor, ['2026-12', '2028-01', '2028-02', '2028-03']);
+  assert.deepEqual((await est(2028)).pagoMes, { 1: 500, 2: 500, 3: 500 });
+  assert.deepEqual((await dados.osDoMes('valor', 2028, 2)).map((o) => o.ID), ['1952']);
+  assert.ok(!dados.anosEstatisticas().includes('2028'), 'ano só com parcelas futuras não entra no filtro de anos');
+  // Editar a OS (sem mandar o acréscimo) mantém o acréscimo e os pagamentos; com o total maior, volta a "em parte".
+  const edit = osNova(ids.cliente, null, { ID: '1952' });
+  edit.gerais[0].Quantidade = 15;
+  await executar('salvarOS', { os: edit });
+  os = await ler('1952');
+  assert.deepEqual([os.Total, os.pg, os.Pagamentos.length], [40, 'parte', 2]);
+  // Só o desconto, sem pagamento: cobre o que faltava e quita.
+  await executar('salvarPagamento', { id: '1952', pagamento: null, desconto: 10, acrescimo: 10 });
+  os = await ler('1952');
+  assert.deepEqual([os.Total, os.Desconto, os.pg, os.Pagamentos.length], [30, 10, 'paga', 2]);
+  // Corrigir o primeiro (mesmo ID) e excluir o do cartão.
+  await executar('salvarPagamento', { id: '1952', desconto: 10, acrescimo: 10, pagamento: { ...os.Pagamentos[0], Data: '2026-12-24', Valor: 13 } });
+  await executar('excluirPagamento', { id: '1952', pagamentoId: os.Pagamentos[1].ID });
+  await assert.rejects(executar('excluirPagamento', { id: '1952', pagamentoId: 'x' }), /não encontrado/);
+  os = await ler('1952');
+  assert.deepEqual([os.Pagamentos.length, os.Pagamentos[0].Valor, os.Pagamentos[0].Data, os.Desconto, os.pg], [1, 13, '24/12/2026', 10, 'parte']);
+  assert.deepEqual((await est(2028)).pagoMes, { 1: 0, 2: 0, 3: 0 });
+  // OS paga no formato antigo: aparece na janela do mês, e aumentar o total deixa paga em parte.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = doc(ctx.firestore(), 'os/1952');
+    const { Pagamentos, mesesValor, ...antiga } = os;
+    await setDoc(d, { ...antiga, Paga: 'TRUE', DataPagamento: '05/03/2029', FormaPagamento: 'Pix', pg: 'paga', mesValor: '2029-03' });
+  });
+  assert.deepEqual((await dados.osDoMes('valor', 2029, 3)).map((o) => o.ID), ['1952']);
+  edit.gerais[0].Quantidade = 20;
+  edit.Desconto = 10;
+  edit.Paga = true;
+  await executar('salvarOS', { os: edit });
+  os = await ler('1952');
+  assert.deepEqual([os.Total, os.pg, os.Paga], [40, 'parte', 'FALSE']);
+  assert.deepEqual(os.Pagamentos.map((p) => [p.Valor, p.Data]), [[30, '05/03/2029']]);
 });
 
 test('excluir o cliente com equipamentos e OS, e restaurar', opcoes, async () => {

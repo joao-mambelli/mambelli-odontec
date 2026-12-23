@@ -153,10 +153,21 @@ const CAMPOS_EQUIP = ['Tipo', 'Marca', 'Modelo', 'NumeroSerie'];
 const CAMPOS_CLIENTE = ['Nome', 'CNPJ', 'Rua', 'Numero', 'Complemento', 'Bairro', 'Cidade', 'UF', 'CEP'];
 const CAMPOS_PERFIL = ['nome', 'cnpj', 'responsavel', 'telefone', 'whatsapp', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'];
 
+/**
+ * Acréscimo e pagamentos impressos na via (data, formas e valor; juros e valor recebido nunca saem). Só entram quando existem:
+ * um campo vazio a mais mudaria a impressão de todas as OS já compartilhadas.
+ */
+function pagamentosImpressos(os) {
+  const r = {};
+  if (Number(os.Acrescimo)) r.Acrescimo = os.Acrescimo;
+  if (Array.isArray(os.Pagamentos) && os.Pagamentos.length) r.Pagamentos = os.Pagamentos.map((p) => so(p, ['Valor', 'Data', 'Formas']));
+  return r;
+}
+
 /** Entrada da via da OS (c = dados.osCompleta). */
 export function entradaVia(c) {
   return {
-    os: so(c.os, CAMPOS_OS),
+    os: { ...so(c.os, CAMPOS_OS), ...pagamentosImpressos(c.os) },
     itens: c.itens.map(({ item, procs, equipamento }) => ({
       item: so(item, CAMPOS_ITEM),
       procs: procs.map((p) => so(p, CAMPOS_PROC)),

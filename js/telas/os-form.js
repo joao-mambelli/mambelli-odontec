@@ -108,6 +108,7 @@ function iniciarEdicao(osId) {
     descontoTxt: Number(c.os.Desconto) ? paraCampo(c.os.Desconto) : '',
     formas: listaSeparada(c.os.FormaPagamento),
     Paga: String(c.os.Paga).toUpperCase() === 'TRUE',
+    acrescimo: Number(c.os.Acrescimo) || 0, // só muda na tela de pagamento
     QuemAcompanhou: maiusculas(c.os.QuemAcompanhou),
     Observacoes: c.os.Observacoes,
     itens: c.itens.map(({ item, procs }) => {
@@ -152,7 +153,7 @@ function itemParaConta(it) {
 }
 
 function totaisDoRascunho() {
-  return totaisOS(rascunho.itens.map(itemParaConta), rascunho.gerais, lerDigitado(rascunho.descontoTxt) || 0);
+  return totaisOS(rascunho.itens.map(itemParaConta), rascunho.gerais, lerDigitado(rascunho.descontoTxt) || 0, rascunho.acrescimo);
 }
 
 // ---------- Rotas ----------
@@ -308,6 +309,7 @@ export function telaFormOS({ raiz }) {
     return `<div class="tab-linha"><span>Equipamentos</span><span>${reais(tot.equipamentos)}</span></div>
       <div class="tab-linha"><span>Procedimentos gerais</span><span>${reais(tot.gerais)}</span></div>
       ${tot.desconto ? `<div class="tab-linha"><span>Desconto</span><span>− ${reais(tot.desconto)}</span></div>` : ''}
+      ${tot.acrescimo ? `<div class="tab-linha"><span>Acréscimo</span><span>+ ${reais(tot.acrescimo)}</span></div>` : ''}
       <div class="tab-linha tab-total"><span>Total da OS</span><span>${reais(tot.total)}</span></div>`;
   }
 

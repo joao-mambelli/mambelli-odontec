@@ -5,10 +5,14 @@
  */
 import {
   normalizar, soDigitos, listaSeparada, formatarData, statusEquipamento, compararServicos, pagamentoOS, semValor,
-  tiposDaOS, numero, lerData, lerDataIso, modeloDoTipo,
+  tiposDaOS, numero, lerData, lerDataIso, modeloDoTipo, pagamentosDaOS, faltaReceber, formatarReais,
 } from './regras.js';
 
 export const FORMAS_PAGAMENTO = ['Pix', 'Dinheiro', 'Cheque', 'Boleto', 'Transferência', 'Cartão de débito', 'Cartão de crédito'];
+/** Até quantas parcelas o cartão de crédito aceita na tela de pagamento. */
+export const MAX_PARCELAS = 18;
+export const ehCredito = (forma) => forma === 'Cartão de crédito';
+export const ehCartao = (forma) => ehCredito(forma) || forma === 'Cartão de débito';
 export const TIPOS_OS = ['Retirada', 'Conserto local', 'Manutenção corretiva', 'Manutenção preventiva', 'Cortesia',
   'Orçamento', 'Garantia', 'Instrução de uso'];
 export const SITUACAO = { aberta: 'Aberta', concluida: 'Concluída', reaberta: 'Reaberta' };
@@ -370,10 +374,10 @@ function valorDoItem(item, procs) {
   return procs.filter((p) => p.ItemID === item.ID).reduce((s, p) => s + numero(p.Quantidade) * numero(p.ValorUnitario), 0);
 }
 
-export function totalDaOS(desconto, itens, procs) {
+export function totalDaOS(desconto, itens, procs, acrescimo = 0) {
   const equip = itens.reduce((s, i) => s + valorDoItem(i, procs), 0);
   const gerais = procs.filter((p) => !p.ItemID).reduce((s, p) => s + numero(p.Quantidade) * numero(p.ValorUnitario), 0);
-  return Math.max(0, Math.round((equip + gerais - numero(desconto)) * 100) / 100);
+  return Math.max(0, Math.round((equip + gerais - numero(desconto) + numero(acrescimo)) * 100) / 100);
 }
 
 /** Troca [OS] (ou o antigo {{OS}}) pelo número. */
@@ -412,8 +416,9 @@ function lerProcedimento(p, catalogo, data, doItem) {
  * Confere e normaliza a OS enviada pela tela (o mesmo que validarOS do backend antigo).
  * ctx: { cliente, equipamentos: Map(id → equipamento), procedimentos: [...], tipos: [...] }.
  * itensAntigos: itens que a OS já tinha (o ID de um equipamento que continua na OS não muda).
+ * acrescimo: o que a OS já tem (só muda na tela de pagamento).
  */
-export function validarOS(dados, numeroOS, ctx, itensAntigos = []) {
+export function validarOS(dados, numeroOS, ctx, itensAntigos = [], acrescimo = 0) {
   if (!dados) throw new Error('Dados da OS não enviados.');
   const { cliente } = ctx;
   if (!cliente || cliente.ID !== dados.ClienteID) throw new Error('Cliente não encontrado.');
@@ -479,7 +484,89 @@ export function validarOS(dados, numeroOS, ctx, itensAntigos = []) {
     QuemAcompanhou: texto(dados.QuemAcompanhou, 200),
     Observacoes: texto(dados.Observacoes, 2000),
   };
-  return { campos, itens, procedimentos: procs, total: totalDaOS(campos.Desconto, itens, procs) };
+  return { campos, itens, procedimentos: procs, total: totalDaOS(campos.Desconto, itens, procs, acrescimo) };
+}
+
+// ---------- Pagamentos ----------
+
+/**
+ * Confere um pagamento enviado pela tela e devolve como ele fica na OS:
+ *   { ID, Valor, Data: 'dd/mm/aaaa', Formas: 'Pix; Dinheiro', Cartao }
+ * Valor é o que abate da OS. Cartao (só com cartão entre as formas):
+ *   { Parcelas, Juros: 'cliente' | 'eu', Recebido, Recebimento: 'avista' | 'mensal', PrimeiraParcela }
+ * Recebido: o que caiu na conta, quando os juros ou a taxa foram do técnico (senão, igual ao Valor).
+ */
+export function lerPagamento(p) {
+  const valor = lerValor(p.Valor);
+  if (!valor) throw new Error('Informe o valor do pagamento.');
+  const marcadas = listaSeparada(lerForma(p.Formas));
+  const formas = FORMAS_PAGAMENTO.filter((f) => marcadas.includes(f));
+  const data = lerDataEscolhida(p.Data, 'Data do pagamento');
+  let cartao = null;
+  if (formas.some(ehCartao)) {
+    const c = p.Cartao || {};
+    const parcelas = formas.some(ehCredito) ? Number(c.Parcelas || 1) : 1;
+    if (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > MAX_PARCELAS) throw new Error('Número de parcelas inválido.');
+    if (parcelas > 1 && formas.length > 1) throw new Error('O cartão parcelado deve ser registrado separadamente.');
+    if (c.Juros !== 'cliente' && c.Juros !== 'eu') throw new Error('Informe quem pagou os juros ou a taxa.');
+    const recebido = c.Juros === 'eu' ? lerValor(c.Recebido) : valor;
+    if (!recebido) throw new Error('Informe o valor recebido.');
+    if (recebido > valor) throw new Error('O valor recebido não pode ser maior que o valor do pagamento.');
+    if (parcelas > 1 && c.Recebimento !== 'avista' && c.Recebimento !== 'mensal') throw new Error('Informe como você vai receber.');
+    const mensal = parcelas > 1 && c.Recebimento === 'mensal';
+    cartao = {
+      Parcelas: parcelas, Juros: c.Juros, Recebido: recebido, Recebimento: mensal ? 'mensal' : 'avista',
+      PrimeiraParcela: !mensal ? '' : c.PrimeiraParcela ? lerDataEscolhida(c.PrimeiraParcela, 'Data da primeira parcela')
+        : formatarData(somarMeses(lerData(data), 1)),
+    };
+  }
+  return { ID: p.ID || novoId('g'), Valor: valor, Data: data, Formas: formas.join('; '), Cartao: cartao };
+}
+
+/** Pagamentos em ordem de data (no mesmo dia, na ordem em que foram registrados). */
+export const ordenarPagamentos = (lista) => lista.slice()
+  .sort((a, b) => ((lerData(a.Data) || 0) - (lerData(b.Data) || 0)));
+
+/**
+ * O que entrou de fato com um pagamento, e quando: [{ data, valor (centavos) }]. O cartão que cai mês a mês vira uma
+ * entrada por parcela; os centavos que sobram da divisão vão na primeira. semData: data de quem não tem (OS antiga).
+ */
+export function recebimentosDoPagamento(p, semData = null) {
+  const c = p.Cartao;
+  const total = centavos(c ? c.Recebido : p.Valor);
+  const inicio = c && c.Recebimento === 'mensal' ? lerData(c.PrimeiraParcela) : null;
+  if (!inicio) return [{ data: lerData(p.Data) || semData, valor: total }];
+  const parcela = Math.floor(total / c.Parcelas);
+  return Array.from({ length: c.Parcelas }, (_, i) => ({
+    data: somarMeses(inicio, i), valor: parcela + (i ? 0 : total - parcela * c.Parcelas),
+  }));
+}
+
+/** Linhas de um pagamento na tela da OS: data e formas; no cartão, as parcelas que caem por mês e os juros do técnico. */
+export function linhasPagamento(p) {
+  const c = p.Cartao;
+  const formas = listaSeparada(p.Formas).join(', ') + (c && c.Parcelas > 1 ? ' em ' + c.Parcelas + 'x' : '');
+  const linhas = [[p.Data, formas].filter(Boolean).join(' · ')].filter(Boolean);
+  if (!c) return linhas;
+  if (c.Recebimento === 'mensal') {
+    const r = recebimentosDoPagamento(p);
+    const ultima = r[r.length - 1];
+    linhas.push(formatarReais(ultima.valor / 100) + ' por mês até ' + formatarData(ultima.data));
+  }
+  const juros = centavos(p.Valor) - centavos(c.Recebido);
+  if (juros > 0) linhas.push((c.Parcelas > 1 ? 'Juros pagos' : 'Taxa paga') + ' por você: ' + formatarReais(juros / 100));
+  return linhas;
+}
+
+/** Campos da OS que resumem os pagamentos (existiam antes da lista e continuam valendo): se está paga, a data e as formas. */
+export function camposPagamento(os) {
+  if (!Array.isArray(os.Pagamentos)) return {};
+  const lista = os.Pagamentos;
+  const paga = pagamentoOS(os) === 'paga';
+  const usadas = lista.flatMap((p) => listaSeparada(p.Formas));
+  const campos = { Paga: paga ? 'TRUE' : 'FALSE', DataPagamento: paga && lista.length ? lista[lista.length - 1].Data : '' };
+  if (usadas.length) campos.FormaPagamento = FORMAS_PAGAMENTO.filter((f) => usadas.includes(f)).join('; ');
+  return campos;
 }
 
 /** 'aaaa-mm' do mês da data ('' sem data). */
@@ -488,7 +575,8 @@ const chaveMes = (d) => (d ? d.getFullYear() + '-' + dois(d.getMonth() + 1) : ''
 /**
  * Em que mês a OS entra em cada gráfico das Estatísticas:
  *   serv  (serviços): a concluída no mês da conclusão; a aberta ou reaberta no mês da expedição;
- *   valor (valores):  a paga no mês do pagamento; a não paga no mês da expedição; a sem cobrança fica de fora.
+ *   valores: o que entrou, em cada mês em que entrou (pagoMes); o que falta receber, no mês da expedição (naoPagoMes);
+ *            a sem cobrança fica de fora. Lista de { ano, mes, campo, total (centavos) }.
  * Sem data de conclusão ou de pagamento registrada, vale a data de expedição.
  * conc: data da conclusão (só a OS concluída); pg: situação do pagamento.
  */
@@ -496,9 +584,24 @@ export function datasDaOS(os) {
   const exp = lerData(os.DataExpedicao);
   const conc = os.Situacao === SITUACAO.concluida ? lerData(os.ConcluidaEm) || exp : null;
   const pg = pagamentoOS(os);
-  const valor = pg === 'paga' ? lerData(os.DataPagamento) || exp : pg === 'pendente' ? exp : null;
-  return { exp, conc, serv: conc || exp, valor, pg };
+  const valores = [];
+  const somar = (data, campo, total) => {
+    if (!data || !total) return;
+    const ano = data.getFullYear();
+    const mes = data.getMonth() + 1;
+    const ja = valores.find((v) => v.ano === ano && v.mes === mes && v.campo === campo);
+    if (ja) ja.total += total; else valores.push({ ano, mes, campo, total });
+  };
+  if (pg !== 'semcobranca') {
+    pagamentosDaOS(os).forEach((p) => recebimentosDoPagamento(p, exp).forEach((r) => somar(r.data, 'pagoMes', r.valor)));
+    somar(exp, 'naoPagoMes', centavos(faltaReceber(os)));
+  }
+  return { exp, conc, serv: conc || exp, valores, pg };
 }
+
+/** Quanto a OS soma num mês do gráfico de valores, em reais. campo: 'pagoMes' ou 'naoPagoMes'. */
+export const valorNoMes = (os, ano, mes, campo) => datasDaOS(os).valores
+  .filter((v) => v.ano === ano && v.mes === mes && v.campo === campo).reduce((s, v) => s + v.total, 0) / 100;
 
 /**
  * Data escolhida na folha de concluir ou de pagar ('aaaa-mm-dd' do campo de data) → 'dd/mm/aaaa'.
@@ -515,9 +618,12 @@ export function lerDataEscolhida(valor, rotulo, hoje = new Date()) {
 export function derivadosOS(os) {
   const d = lerData(os.DataExpedicao);
   const datas = datasDaOS(os);
+  const meses = [...new Set(datas.valores.map((v) => v.ano + '-' + dois(v.mes)))];
   return {
     mesServ: chaveMes(datas.serv),
-    mesValor: chaveMes(datas.valor),
+    // Meses do gráfico de valores em que a OS entra. mesValor: o único mês das OS gravadas antes da versão 128.
+    mesesValor: meses,
+    mesValor: meses[0] || '',
     pg: pagamentoOS(os),
     tipos: tiposDaOS(os),
     ano: d ? d.getFullYear() : 0,
@@ -556,11 +662,12 @@ export const CAMPO_SERIE = {
  *               expedição). Conta 1 para o cliente, 1 em cada tipo de OS e 1 em cada tipo de equipamento que tiver
  *               (2 compressores na mesma OS = 1 em COMPRESSOR);
  *   Os dois levam também o mês (versão 119), para o filtro de meses da tela;
- *   valor:      a coluna do gráfico de valores (pagoMes ou naoPagoMes, em centavos), menos a sem cobrança.
+ *   valores:    as colunas do gráfico de valores (pagoMes e naoPagoMes, em centavos), menos a sem cobrança. Até a versão
+ *               127 era uma só, em "valor".
  */
 export function contabilOS(os, tiposEquip) {
   if (os.ExcluidoEm) return null;
-  const { conc, serv, valor, pg } = datasDaOS(os);
+  const { conc, serv, valores, pg } = datasDaOS(os);
   if (!serv) return null;
   const tipos = tiposDaOS(os);
   const equips = (os.itens || []).map((i) => tiposEquip.get(i.EquipamentoID) || 'Outro');
@@ -578,7 +685,7 @@ export function contabilOS(os, tiposEquip) {
     } : null,
     serie: { ...am(serv), campo: CAMPO_SERIE[conc ? 'concluida' : 'aberta'][pg === 'semcobranca' ? 'semCobranca' : 'comCobranca'] },
     quantidade: { ...am(serv), tipos, equips: [...new Set(equips)] },
-    valor: valor ? { ...am(valor), campo: pg === 'paga' ? 'pagoMes' : 'naoPagoMes', total } : null,
+    valores,
   };
 }
 
@@ -634,7 +741,7 @@ export function deltaEstatisticas(antes, depois) {
       q.tipos.forEach((t) => somarComMes(q, 'qtdTipoOS', t, s));
       q.equips.forEach((t) => somarComMes(q, 'qtdEquip', t, s));
     }
-    if (c.valor) somar(c.valor.ano, c.valor.campo, String(c.valor.mes), s * c.valor.total);
+    (c.valores || (c.valor ? [c.valor] : [])).forEach((x) => somar(x.ano, x.campo, String(x.mes), s * x.total));
   };
   depois = contabilAtual(depois);
   aplicar(contabilAtual(antes), -1);
@@ -717,9 +824,11 @@ export const lerEstatisticas = (doc) => lerPeriodo(() => doc, 0, MESES - 1);
 /**
  * Estatísticas de um período (de e ate: meses em número corrido, os dois entram). docDoAno(ano): o documento
  * estatisticas/{ano}. Os campos …Mes são listas com um valor por mês do período, na ordem de meses.
+ * hoje: o mês atual (número corrido). O recebido de meses depois dele são parcelas do cartão que ainda vão cair
+ * (futurasMes); quando o mês chega, passam a pagoMes sozinhas.
  * O ano que entra inteiro usa as somas do ano; o que entra em parte, as somas por mês.
  */
-export function lerPeriodo(docDoAno, de, ate) {
+export function lerPeriodo(docDoAno, de, ate, hoje = Infinity) {
   const meses = Array.from({ length: ate - de + 1 }, (_, i) => mesDoNumero(de + i));
   const anos = [...new Set(meses.map((m) => m.ano))];
   const docs = new Map(anos.map((a) => [a, docDoAno(a) || {}]));
@@ -755,7 +864,8 @@ export function lerPeriodo(docDoAno, de, ate) {
     abertasMes: porMes('abertasMes'),
     concluidasSemCobMes: porMes('concluidasSemCobMes'),
     abertasSemCobMes: porMes('abertasSemCobMes'),
-    pagoMes: porMes('pagoMes', (c) => c / 100),
+    pagoMes: porMes('pagoMes', (c) => c / 100).map((v, i) => (de + i > hoje ? 0 : v)),
+    futurasMes: porMes('pagoMes', (c) => c / 100).map((v, i) => (de + i > hoje ? v : 0)),
     naoPagoMes: porMes('naoPagoMes', (c) => c / 100),
     // Quadro "Quantidade de OS" (toda OS do período): os 10 clientes com mais OS; todos os tipos de OS e de equipamento.
     // porTipoOS, porEquip e porProc (só as concluídas) continuam somados no ano, mas a tela não os mostra.

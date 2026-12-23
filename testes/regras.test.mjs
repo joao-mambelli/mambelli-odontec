@@ -78,7 +78,7 @@ test('valores da OS: procedimentos, valor customizado, gerais e desconto', () =>
   assert.equal(r.valorItem(item({ ValorCustomizado: 150 }), procs), 150);
   assert.equal(r.valorProcedimento({ Quantidade: 32.5, ValorUnitario: 1.2 }), 39);
   const t = r.totaisOS([{ item: item(), procs }], [{ Quantidade: 30, ValorUnitario: 1.5 }], 20);
-  assert.deepEqual(t, { equipamentos: 205.5, gerais: 45, desconto: 20, total: 230.5 });
+  assert.deepEqual(t, { equipamentos: 205.5, gerais: 45, desconto: 20, acrescimo: 0, total: 230.5 });
   assert.equal(r.totaisOS([], [], 50).total, 0);
 });
 

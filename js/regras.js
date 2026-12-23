@@ -187,23 +187,53 @@ export function valorItem(item, procsDoItem) {
 }
 
 /** Totais de uma OS: itens = [{ item, procs }], gerais = procedimentos gerais. */
-export function totaisOS(itens, gerais, desconto) {
+export function totaisOS(itens, gerais, desconto, acrescimo = 0) {
   const equipamentos = itens.reduce((s, x) => s + valorItem(x.item, x.procs), 0);
   const somaGerais = gerais.reduce((s, p) => s + valorProcedimento(p), 0);
   const d = numero(desconto);
-  return { equipamentos, gerais: somaGerais, desconto: d, total: Math.max(0, Math.round((equipamentos + somaGerais - d) * 100) / 100) };
+  const a = numero(acrescimo);
+  return { equipamentos, gerais: somaGerais, desconto: d, acrescimo: a, total: Math.max(0, arredondar(equipamentos + somaGerais - d + a)) };
+}
+
+const arredondar = (n) => Math.round(n * 100) / 100;
+
+/** Valor da OS antes do desconto e do acréscimo. O total gravado manda (nas OS importadas, ele pode não ser a soma). */
+export function subtotalOS(os) {
+  const procs = os.procedimentos || [];
+  const itens = (os.itens || []).map((item) => ({ item, procs: procs.filter((p) => p.ItemID === item.ID) }));
+  const t = totaisOS(itens, procs.filter((p) => !p.ItemID), os.Desconto, os.Acrescimo);
+  if (t.total === arredondar(numero(os.Total))) return arredondar(t.equipamentos + t.gerais);
+  return arredondar(numero(os.Total) + t.desconto - t.acrescimo);
 }
 
 /**
- * 'paga' | 'pendente' | 'semcobranca' (sem valor a cobrar, ou cortesia/orçamento/garantia).
+ * Pagamentos da OS, do mais antigo ao mais novo: [{ ID, Valor, Data, Formas, Cartao }] (ver lerPagamento, modelo.js).
+ * A OS paga antes da versão 128 não tem a lista: vale como um pagamento só, do total, na data que ela já tinha.
  */
-export function pagamentoOS(os) {
-  if (semValor(tiposDaOS(os)) || numero(os.Total) <= 0) return 'semcobranca';
-  if (String(os.Paga).toUpperCase() === 'TRUE') return 'paga';
-  return 'pendente';
+export function pagamentosDaOS(os) {
+  if (Array.isArray(os.Pagamentos)) return os.Pagamentos;
+  const total = numero(os.Total);
+  if (String(os.Paga).toUpperCase() !== 'TRUE' || total <= 0) return [];
+  return [{ ID: 'unico', Valor: total, Data: os.DataPagamento || '', Formas: os.FormaPagamento || '', Cartao: null }];
 }
 
-export const TEXTO_PAGAMENTO = { paga: 'Pago', pendente: 'Não pago', semcobranca: 'Sem cobrança' };
+export const totalPago = (os) => arredondar(pagamentosDaOS(os).reduce((s, p) => s + numero(p.Valor), 0));
+
+/**
+ * 'paga' | 'parte' (paga em parte) | 'pendente' | 'semcobranca' (sem valor a cobrar, ou cortesia/orçamento/garantia).
+ */
+export function pagamentoOS(os) {
+  if (semValor(tiposDaOS(os))) return 'semcobranca';
+  const total = numero(os.Total);
+  const pago = totalPago(os);
+  if (pago > 0) return pago >= total ? 'paga' : 'parte';
+  return total > 0 ? 'pendente' : 'semcobranca';
+}
+
+/** Quanto falta receber da OS (0 na paga e na sem cobrança). */
+export const faltaReceber = (os) => (pagamentoOS(os) === 'semcobranca' ? 0 : Math.max(0, arredondar(numero(os.Total) - totalPago(os))));
+
+export const TEXTO_PAGAMENTO = { paga: 'Pago', parte: 'Pago em parte', pendente: 'Não pago', semcobranca: 'Sem cobrança' };
 
 /** JSON com as chaves em ordem (o mesmo dado dá sempre o mesmo texto). */
 function jsonOrdenado(v) {

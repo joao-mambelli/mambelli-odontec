@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../js/modelo.js';
+import * as r from '../js/regras.js';
 
 const tipos = [{ ID: 't1', Nome: 'Autoclave', GeraCertificado: true }, { ID: 't2', Nome: 'Compressor', GeraCertificado: false }];
 const procedimentos = [
@@ -128,7 +129,7 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   const c = m.contabilOS(os, tiposEquip);
   // Concluída: topo e listas no ano da conclusão; serviços no mês da conclusão; não paga no mês da expedição.
   assert.deepEqual(c.serie, { ano: 2027, mes: 1, campo: 'concluidasMes' });
-  assert.deepEqual(c.valor, { ano: 2026, mes: 12, campo: 'naoPagoMes', total: 43050 });
+  assert.deepEqual(c.valores, [{ ano: 2026, mes: 12, campo: 'naoPagoMes', total: 43050 }]);
   assert.equal(c.servico.ano, 2027);
   assert.equal(c.servico.total, 43050);
   const soma = m.deltaEstatisticas(null, c);
@@ -144,7 +145,10 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   assert.deepEqual(d[2026], { naoPagoMes: { 12: -43050 } });
   assert.deepEqual(d[2027], { pagoMes: { 1: 43050 }, nomes: { c1: 'Ana' } });
   // Paga sem data registrada (antes da versão 108): mês da expedição.
-  assert.deepEqual(m.contabilOS({ ...os, Paga: 'TRUE' }, tiposEquip).valor.mes, 12);
+  assert.deepEqual(m.contabilOS({ ...os, Paga: 'TRUE' }, tiposEquip).valores, [{ ano: 2026, mes: 12, campo: 'pagoMes', total: 43050 }]);
+  // O que a OS somava até a versão 127 (um valor só) sai do mesmo jeito.
+  const { valores, ...c127 } = c;
+  assert.deepEqual(m.deltaEstatisticas({ ...c127, valor: valores[0] }, c), { 2027: { nomes: { c1: 'Ana' } } });
   // Concluída sem data de conclusão: mês da expedição.
   assert.deepEqual(m.contabilOS({ ...os, ConcluidaEm: '' }, tiposEquip).serie, { ano: 2026, mes: 12, campo: 'concluidasMes' });
   // Reabrir: sai do topo e das listas, passa a "aberta" no mês da expedição.
@@ -164,7 +168,7 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   // Sem cobrança: no gráfico de serviços, listrada na cor da situação (no mesmo mês); fora do de valores.
   const cort = m.contabilOS({ ...os, Tipos: 'Cortesia', Situacao: 'Aberta' }, tiposEquip);
   assert.deepEqual(cort.serie, { ano: 2026, mes: 12, campo: 'abertasSemCobMes' });
-  assert.equal(cort.valor, null);
+  assert.deepEqual(cort.valores, []);
   assert.deepEqual(m.contabilOS({ ...os, Total: 0 }, tiposEquip).serie, { ano: 2027, mes: 1, campo: 'concluidasSemCobMes' });
   assert.equal(m.contabilOS({ ...os, Tipos: 'Garantia', Situacao: 'Reaberta' }, tiposEquip).serie.campo, 'abertasSemCobMes');
   // Concluir uma cortesia aberta: sai de "aberta sem cobrança" (expedição) e entra em "concluída sem cobrança" (conclusão).
@@ -183,6 +187,7 @@ test('estatísticas: somar, reverter e ler, cada gráfico no seu mês', () => {
   const der = m.derivadosOS(os);
   assert.equal(der.mesServ, '2027-01');
   assert.equal(der.mesValor, '2026-12');
+  assert.deepEqual(der.mesesValor, ['2026-12']);
   assert.equal(m.derivadosOS({ ...os, Tipos: 'Cortesia' }).mesValor, '');
   // Leitura.
   const lido = m.lerEstatisticas({ ...soma[2027], pagoMes: { 1: 43050 }, nomes: { c1: 'Ana' } });
@@ -384,3 +389,108 @@ test('caixa para ser reutilizado: textos e campos de cada caso', () => {
   assert.equal(r.ID, 'p1');
 });
 
+// ---------- Pagamentos ----------
+
+const osPaga = (campos) => ({
+  ExcluidoEm: '', Situacao: 'Concluída', DataExpedicao: '21/12/2026', ConcluidaEm: '23/12/2026 10:00', Tipos: 'Manutenção corretiva',
+  Total: 960, Desconto: 0, Acrescimo: 60, ClienteID: 'c1', ClienteNome: 'Ana', itens: [], procedimentos: [], ...campos,
+});
+const pag = (Valor, Data, Formas = 'Pix', Cartao = undefined) => m.lerPagamento({ Valor, Data, Formas, Cartao });
+
+test('pagamento: conferência do que a tela envia', () => {
+  const p = pag(320, '2026-12-23', 'Dinheiro; Pix');
+  assert.equal(p.Formas, 'Pix; Dinheiro');
+  assert.equal(p.Data, '23/12/2026');
+  assert.equal(p.Cartao, null);
+  assert.ok(p.ID);
+  assert.equal(pag(10, '2026-12-23', '').Formas, '');
+  assert.throws(() => pag('', '2026-12-23'), /valor do pagamento/);
+  assert.throws(() => pag(0, '2026-12-23'), /valor do pagamento/);
+  assert.throws(() => pag(10, '2026-02-30'), /Data do pagamento inválida/);
+  const cartao = (c, formas = 'Cartão de crédito') => pag(900, '2026-12-23', formas, c);
+  assert.throws(() => cartao({ Parcelas: 1 }), /juros ou a taxa/);
+  assert.throws(() => cartao({}, 'Cartão de débito'), /juros ou a taxa/);
+  assert.throws(() => cartao({ Parcelas: 6, Juros: 'cliente' }), /como você vai receber/);
+  assert.throws(() => cartao({ Parcelas: 6, Juros: 'eu', Recebimento: 'avista' }), /valor recebido/);
+  assert.throws(() => cartao({ Juros: 'eu', Recebido: 901 }), /maior que o valor/);
+  assert.throws(() => cartao({ Parcelas: 19, Juros: 'cliente', Recebimento: 'avista' }), /parcelas inválido/);
+  assert.throws(() => cartao({ Parcelas: 2, Juros: 'cliente', Recebimento: 'avista' }, 'Pix; Cartão de crédito'), /separadamente/);
+  // Em 1x pode misturar; o débito nunca tem parcelas.
+  assert.equal(cartao({ Parcelas: 1, Juros: 'cliente' }, 'Pix; Cartão de crédito').Cartao.Recebido, 900);
+  assert.equal(cartao({ Parcelas: 6, Juros: 'cliente' }, 'Cartão de débito').Cartao.Parcelas, 1);
+  // Sem data escolhida, a primeira parcela cai um mês depois do pagamento.
+  assert.equal(cartao({ Parcelas: 6, Juros: 'cliente', Recebimento: 'mensal' }).Cartao.PrimeiraParcela, '23/01/2027');
+});
+
+test('pagamento no cartão: o que entra em cada mês e as linhas da tela', () => {
+  const eu = pag(600, '2026-12-23', 'Cartão de crédito', { Parcelas: 6, Juros: 'eu', Recebido: 570, Recebimento: 'mensal' });
+  const r = m.recebimentosDoPagamento(eu);
+  assert.equal(r.length, 6);
+  assert.ok(r.every((x) => x.valor === 9500));
+  assert.deepEqual(m.linhasPagamento(eu), ['23/12/2026 · Cartão de crédito em 6x', 'R$ 95,00 por mês até 23/06/2027', 'Juros pagos por você: R$ 30,00']
+    .map((t) => t.replace(/R\$ /g, m.linhasPagamento(eu)[1].slice(0, 3))));
+  // Centavos que sobram vão na primeira; dia 31 vira o último dia dos meses menores.
+  const tres = pag(100, '2027-01-10', 'Cartão de crédito', { Parcelas: 3, Juros: 'cliente', Recebimento: 'mensal', PrimeiraParcela: '2027-01-31' });
+  const t = m.recebimentosDoPagamento(tres);
+  assert.deepEqual(t.map((x) => x.valor), [3334, 3333, 3333]);
+  assert.deepEqual(t.map((x) => x.data.getDate()), [31, 28, 31]);
+  const avista = pag(900, '2026-12-23', 'Cartão de crédito', { Parcelas: 6, Juros: 'eu', Recebido: 850, Recebimento: 'avista' });
+  assert.deepEqual(m.recebimentosDoPagamento(avista).map((x) => x.valor), [85000]);
+  assert.deepEqual(m.linhasPagamento(pag(5, '2026-12-23', '')), ['23/12/2026']);
+});
+
+test('OS paga em parte: situação, o que falta e as estatísticas de cada mês', () => {
+  const p1 = pag(320, '2026-12-23');
+  const p2 = pag(320, '2027-01-23', 'Dinheiro');
+  const p3 = pag(320, '2027-02-23');
+  const parte = osPaga({ Pagamentos: [p1, p2] });
+  assert.equal(r.pagamentoOS(parte), 'parte');
+  assert.equal(r.faltaReceber(parte), 320);
+  assert.deepEqual(m.camposPagamento(parte), { Paga: 'FALSE', DataPagamento: '', FormaPagamento: 'Pix; Dinheiro' });
+  assert.deepEqual(m.derivadosOS(parte).mesesValor, ['2026-12', '2027-01']);
+  assert.equal(m.derivadosOS(parte).pg, 'parte');
+  const c = m.contabilOS(parte, new Map());
+  const soma = m.deltaEstatisticas(null, c);
+  assert.deepEqual(soma[2026].pagoMes, { 12: 32000 });
+  assert.deepEqual(soma[2026].naoPagoMes, { 12: 32000 });
+  assert.deepEqual(soma[2027].pagoMes, { 1: 32000 });
+  assert.equal(m.valorNoMes(parte, 2026, 12, 'naoPagoMes'), 320);
+  const quitada = osPaga({ Pagamentos: [p1, p2, p3] });
+  assert.equal(r.pagamentoOS(quitada), 'paga');
+  assert.deepEqual(m.camposPagamento(quitada), { Paga: 'TRUE', DataPagamento: '23/02/2027', FormaPagamento: 'Pix; Dinheiro' });
+  const d = m.deltaEstatisticas(c, m.contabilOS(quitada, new Map()));
+  assert.deepEqual(d[2026].naoPagoMes, { 12: -32000 });
+  assert.deepEqual(d[2027].pagoMes, { 2: 32000 });
+  // Total que aumenta volta a "em parte"; que diminui abaixo do pago continua paga; cortesia não cobra.
+  assert.equal(r.pagamentoOS({ ...quitada, Total: 1000 }), 'parte');
+  assert.equal(r.pagamentoOS({ ...quitada, Total: 900 }), 'paga');
+  assert.equal(r.faltaReceber({ ...quitada, Total: 900 }), 0);
+  assert.equal(r.pagamentoOS({ ...quitada, Tipos: 'Cortesia' }), 'semcobranca');
+  // Sem nenhum pagamento na lista: não paga.
+  assert.equal(r.pagamentoOS(osPaga({ Pagamentos: [], Paga: 'TRUE' })), 'pendente');
+});
+
+test('OS paga antes da lista de pagamentos: um pagamento só, na data que já tinha', () => {
+  const antiga = osPaga({ Paga: 'TRUE', DataPagamento: '05/01/2027', FormaPagamento: 'Boleto' });
+  assert.deepEqual(r.pagamentosDaOS(antiga), [{ ID: 'unico', Valor: 960, Data: '05/01/2027', Formas: 'Boleto', Cartao: null }]);
+  assert.equal(r.pagamentoOS(antiga), 'paga');
+  assert.deepEqual(m.camposPagamento(antiga), {});
+  assert.deepEqual(m.derivadosOS(antiga).mesesValor, ['2027-01']);
+  assert.deepEqual(r.pagamentosDaOS(osPaga({ Paga: 'FALSE' })), []);
+});
+
+test('valor da OS antes do desconto e do acréscimo', () => {
+  const procedimentos = [{ ItemID: '', Quantidade: 1, ValorUnitario: 900 }];
+  assert.equal(r.subtotalOS({ itens: [], procedimentos, Desconto: 50, Acrescimo: 60, Total: 910 }), 900);
+  // OS importada, com o total diferente da soma: vale o total gravado.
+  assert.equal(r.subtotalOS({ itens: [], procedimentos: [], Desconto: 50, Total: 400 }), 450);
+  assert.equal(m.totalDaOS(50, [], procedimentos, 60), 910);
+});
+
+test('estatísticas: parcelas de meses que ainda não chegaram ficam à parte', () => {
+  const doc = { pagoMes: { 1: 10000, 2: 5000, 3: 5000 }, naoPagoMes: { 3: 700 } };
+  const lido = m.lerPeriodo(() => doc, m.numeroDoMes(2027, 1), m.numeroDoMes(2027, 3), m.numeroDoMes(2027, 2));
+  assert.deepEqual(lido.pagoMes, [100, 50, 0]);
+  assert.deepEqual(lido.futurasMes, [0, 0, 50]);
+  assert.deepEqual(lido.naoPagoMes, [0, 0, 7]);
+});

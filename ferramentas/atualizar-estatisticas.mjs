@@ -4,7 +4,7 @@
  * no ano da conclusão ou, se não concluída, da expedição; gráfico de serviços (concluídas e abertas, com e sem cobrança) e de
  * valores (pago, não pago) cada um no seu mês (ver datasDaOS em js/modelo.js).
  * Em cada OS, regrava o que mudou entre os campos que o app deriva: contabilizado (o que ela soma no resumo),
- * mesServ e mesValor (a janela do mês busca as OS por eles), ano e mes.
+ * mesServ, mesesValor e mesValor (a janela do mês busca as OS por eles), ano e mes.
  * Roda uma vez DEPOIS de publicar cada versão que muda o formato (108; 109 separou a sem cobrança em concluídas
  * e abertas; 110 criou o quadro "Quantidade de OS"; 119 somou também por mês, para o filtro de meses). Pode rodar de novo: o resultado é o mesmo.
  * Com --gravar, cada estatisticas/{ano} é trocado inteiro pelo calculado (os campos antigos somem).
@@ -66,7 +66,7 @@ const relatorio = await db.runTransaction(async (tx) => {
     const contab = contabilOS(os, tiposEquip);
     const campos = {};
     if (!igual(os.contabilizado, contab)) campos.contabilizado = contab;
-    ['mesServ', 'mesValor', 'ano', 'mes'].forEach((k) => { if (os[k] !== der[k]) campos[k] = der[k]; });
+    ['mesServ', 'mesesValor', 'mesValor', 'ano', 'mes'].forEach((k) => { if (!igual(os[k], der[k])) campos[k] = der[k]; });
     if (Object.keys(campos).length) mudarOS.push({ ref: d.ref, id: d.id, campos });
     Object.entries(deltaEstatisticas(null, contab)).forEach(([ano, somas]) => {
       const a = calculado[ano] || (calculado[ano] = {});

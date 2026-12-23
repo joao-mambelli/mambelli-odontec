@@ -5,7 +5,7 @@
 import { corSobreposta } from './regras.js';
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 127;
+export const VERSAO_APP = 128;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
@@ -18,6 +18,7 @@ const svg = (d, { tam = 22, traco = 2, cor = 'currentColor', extra = '' } = {}) 
   `<svg width="${tam}" height="${tam}" viewBox="0 0 24 24" fill="none" stroke="${cor}" stroke-width="${traco}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra}>${d}</svg>`;
 
 export const icone = {
+  metade: () => '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#FFFFFF" stroke-width="2.6"/><path d="M12 3a9 9 0 0 1 0 18z" fill="#FFFFFF"/></svg>',
   voltar: () => svg('<path d="M15 5l-7 7 7 7"/>', { traco: 2.2 }),
   mais: (tam = 22) => svg('<path d="M12 5v14M5 12h14"/>', { tam, traco: 2.2 }),
   filtro: () => svg('<path d="M4 6h16M7 12h10M10 18h4"/>', { tam: 20 }),
@@ -581,9 +582,9 @@ export function perguntarDescarte(depois = null) {
 
 /**
  * Abre uma folha de baixo para cima. conteudo: HTML interno.
- * Devolve { el, fechar }. Toque fora ou "voltar" do Android fecham.
+ * Devolve { el, fechar }. Toque fora ou "voltar" do Android fecham. aoFechar(): chamado ao fechar, por qualquer caminho.
  */
-export function abrirFolha(conteudo, { rotulo = '' } = {}) {
+export function abrirFolha(conteudo, { rotulo = '', aoFechar = null } = {}) {
   const fundo = document.createElement('div');
   fundo.className = 'folha-fundo';
   fundo.innerHTML = `<div class="folha" role="dialog" aria-modal="true"${rotulo ? ` aria-labelledby="${rotulo}"` : ''}>${conteudo}</div>`;
@@ -606,6 +607,7 @@ export function abrirFolha(conteudo, { rotulo = '' } = {}) {
     window.removeEventListener('hashchange', fechar);
     soltar();
     if (anterior && anterior.focus) anterior.focus({ preventScroll: true });
+    if (aoFechar) aoFechar();
   };
   soltar = registrarPopup(fechar);
   fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
@@ -630,30 +632,79 @@ export function mostrarErro(texto, titulo = 'Não deu certo') {
 
 // ---------- Campos obrigatórios ----------
 // Campo obrigatório vazio fica com a borda vermelha e "Obrigatório" embaixo; ao preencher, volta ao normal.
-// Nas telas: data-obrig no campo (input, select, textarea) ou, num grupo de chips, data-obrig-grupo no grupo
+// A mensagem desce de trás do campo e, ao preencher, sobe de volta.
+// Nas telas: data-obrig no campo (input, select, textarea, ou a caixa .campo-reais em volta do input) ou, num grupo de chips, data-obrig-grupo no grupo
 // (preenchido quando algum chip está marcado). A mensagem é posta logo depois do campo ou do grupo.
 
 const ICONE_OBRIG = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>', { tam: 16, traco: 2.2 });
 
 function obrigVazio(el) {
   if (el.hasAttribute('data-obrig-grupo')) return !el.querySelector('.sel, [aria-pressed="true"], [aria-checked="true"]');
-  return !String(el.value || '').trim();
+  const campo = el.matches('.campo-reais') ? el.querySelector('input') : el;
+  return !String(campo.value || '').trim();
 }
 
-/** Marca ou desmarca os campos obrigatórios da tela (idempotente). */
+const DURACAO_OBRIG = 250;
+
+/**
+ * Mostra a mensagem descendo de trás do campo, ou a esconde subindo de volta (com o que está embaixo
+ * acompanhando). Se o estado mudar no meio do movimento, ele volta de onde está.
+ */
+function animarObrig(msg, mostrar) {
+  const atual = msg.animObrig;
+  if (atual) {
+    if (atual.mostrar !== mostrar) { atual.mostrar = mostrar; atual.movimentos.forEach((a) => a.reverse()); }
+    return;
+  }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { msg.hidden = !mostrar; return; }
+  msg.hidden = false;
+  const dentro = msg.firstElementChild;
+  // O recorte começa na borda de baixo do campo: cobre também o espaço (gap) entre ele e a mensagem.
+  const espaco = parseFloat(getComputedStyle(msg.parentElement).rowGap) || 0;
+  const margem = parseFloat(getComputedStyle(msg).marginTop) || 0;
+  const altura = msg.offsetHeight + espaco + margem;
+  msg.style.overflow = 'hidden';
+  msg.style.marginTop = -espaco + 'px';
+  dentro.style.paddingTop = espaco + margem + 'px';
+  const opcoes = { duration: DURACAO_OBRIG, easing: 'ease', direction: mostrar ? 'normal' : 'reverse', fill: 'both' };
+  const movimentos = [
+    msg.animate([{ height: '0px' }, { height: altura + 'px' }], opcoes),
+    dentro.animate([{ transform: 'translateY(-100%)' }, { transform: 'none' }], opcoes),
+  ];
+  const estado = { mostrar, movimentos };
+  msg.animObrig = estado;
+  movimentos[0].onfinish = () => {
+    msg.hidden = !estado.mostrar;
+    movimentos.forEach((a) => a.cancel());
+    msg.style.overflow = msg.style.marginTop = dentro.style.paddingTop = '';
+    msg.animObrig = null;
+  };
+}
+
+// Como cada campo estava (vazio ou não) na tela atual. Várias telas são redesenhadas inteiras a cada toque:
+// é daqui que se sabe se o campo mudou (anima) ou se só foi redesenhado (não anima).
+let obrigAntes = new Map();
+let obrigRota = '';
+
+/** Marca ou desmarca os campos obrigatórios da tela (idempotente). Ao abrir a tela, sem animação. */
 export function atualizarObrigatorios(raiz = document) {
-  raiz.querySelectorAll('[data-obrig], [data-obrig-grupo]').forEach((el) => {
+  if (obrigRota !== location.hash) { obrigRota = location.hash; obrigAntes = new Map(); }
+  [...raiz.querySelectorAll('[data-obrig], [data-obrig-grupo]')].filter((el) => !el.closest('.tela-saindo')).forEach((el, i) => {
     const vazio = obrigVazio(el);
+    const chave = el.id || 'grupo-' + i;
+    const mudou = obrigAntes.has(chave) && obrigAntes.get(chave) !== vazio;
+    obrigAntes.set(chave, vazio);
+    el.classList.toggle('campo-obrig', vazio);
     let msg = el.nextElementSibling;
     if (!msg || !msg.classList.contains('msg-obrig')) {
-      if (!vazio) return;
+      if (!vazio && !mudou) return;
       msg = document.createElement('span');
       msg.className = 'msg-obrig';
-      msg.innerHTML = ICONE_OBRIG + 'Obrigatório';
+      msg.innerHTML = `<span class="msg-obrig-dentro">${ICONE_OBRIG}Obrigatório</span>`;
       el.after(msg);
     }
-    el.classList.toggle('campo-obrig', vazio);
-    if (msg.hidden === vazio) msg.hidden = !vazio;
+    if (mudou) animarObrig(msg, vazio);
+    else if (!msg.animObrig && msg.hidden === vazio) msg.hidden = !vazio;
   });
 }
 

@@ -435,15 +435,17 @@ export function listaOS(f) {
 
 /**
  * OS de um mês das estatísticas (janela do gráfico), da mais antiga para a mais nova. qual: 'servicos' (campo
- * mesServ: conclusão ou expedição) ou 'valor' (campo mesValor: pagamento ou expedição). Ver datasDaOS (modelo.js).
+ * mesServ: conclusão ou expedição) ou 'valor' (campo mesesValor: pagamentos e expedição). Ver datasDaOS (modelo.js).
  * Sem internet, vem o que estiver na cópia do aparelho.
  */
 export async function osDoMes(qual, ano, mes) {
-  // Uma igualdade só: usa o índice automático do Firestore (as excluídas saem aqui no aparelho).
-  const campo = qual === 'valor' ? 'mesValor' : 'mesServ';
+  // Uma condição só em cada consulta: usa os índices automáticos do Firestore (as excluídas saem aqui no aparelho).
+  // As OS gravadas antes da versão 128 não têm mesesValor: vêm pelo mesValor.
   const chave = ano + '-' + String(mes).padStart(2, '0');
-  const snap = await lerConsulta(query(collection(db, 'os'), where(campo, '==', chave)));
-  const lista = snap.docs.map((d) => guardarSnap('os', d)).filter((o) => o && ativo(o));
+  const conds = qual === 'valor' ? [where('mesesValor', 'array-contains', chave), where('mesValor', '==', chave)] : [where('mesServ', '==', chave)];
+  const snaps = await Promise.all(conds.map((c) => lerConsulta(query(collection(db, 'os'), c))));
+  const achadas = new Map(snaps.flatMap((s) => s.docs).map((d) => [d.id, d]));
+  const lista = [...achadas.values()].map((d) => guardarSnap('os', d)).filter((o) => o && ativo(o));
   return lista.sort((a, b) => (dataIso(a.DataExpedicao).localeCompare(dataIso(b.DataExpedicao))) || a.numero - b.numero);
 }
 const dataIso = (d) => String(d || '').split('/').reverse().join('-');
@@ -466,7 +468,7 @@ export function maisOS(lista, { reler = false } = {}) {
 export const itensOS = (lista) => lista.itens.map(os).filter((o) => o && ativo(o));
 
 /**
- * Resumo do topo (abertas ou reabertas, concluídas, não pagas, pagas), contado no servidor com os mesmos filtros.
+ * Resumo do topo (abertas ou reabertas, concluídas, não pagas, pagas em parte, pagas), contado no servidor com os mesmos filtros.
  * Sem internet, ou com filtro que só dá para fazer no aparelho, não há como contar: devolve null ("–").
  */
 export async function resumoOS(f) {
@@ -490,14 +492,15 @@ export async function resumoOS(f) {
   };
   const situacoes = ['Aberta', 'Reaberta', 'Concluída'];
   try {
-    const pagamentos = ['paga', 'pendente', 'semcobranca'];
-    const [abertas, pendentes, concluidas, pagas] = await Promise.all([
+    const pagamentos = ['paga', 'parte', 'pendente', 'semcobranca'];
+    const [abertas, pendentes, concluidas, emParte, pagas] = await Promise.all([
       contar(cruzar('Situacao', ['Aberta', 'Reaberta'], situacoes)),
       contar(cruzar('pg', ['pendente'], pagamentos)),
       contar(cruzar('Situacao', ['Concluída'], situacoes)),
+      contar(cruzar('pg', ['parte'], pagamentos)),
       contar(cruzar('pg', ['paga'], pagamentos)),
     ]);
-    return { abertas, pendentes, concluidas, pagas };
+    return { abertas, pendentes, concluidas, emParte, pagas };
   } catch (erro) {
     if (semAcesso(erro)) throw erro;
     console.error('Resumo das OS', erro);
