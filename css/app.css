@@ -1043,9 +1043,15 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .bloco-parc { background: #FFFFFF; border: 1px solid var(--borda-cartao); border-radius: 12px; display: flex; flex-direction: column; transition: border-color var(--t2) ease, box-shadow var(--t2) ease; }
 /* A borda mais grossa vem da sombra, por dentro: se mudasse a largura dela, a caixa e o texto sairiam do lugar. */
 .bloco-parc.on { border-color: var(--primaria); box-shadow: inset 0 0 0 0.5px var(--primaria); }
-.parc-desliza { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--t2) ease, opacity var(--t2) ease; }
-.bloco-parc.on .parc-desliza { grid-template-rows: 1fr; opacity: 1; }
-.parc-corte { min-height: 0; overflow: hidden; }
+/* Partes que abrem e recolhem. O espaço (gap) até a parte de baixo fica dentro do corte, para sumir junto. */
+.desliza { --espaco: 0px; display: grid; grid-template-rows: 0fr; grid-template-columns: minmax(0, 1fr); flex-shrink: 0; margin-bottom: calc(-1 * var(--espaco)); opacity: 0; transition: grid-template-rows var(--t2) ease, opacity var(--t2) ease; }
+.desliza.aberto { grid-template-rows: 1fr; opacity: 1; }
+.desliza-corte { min-height: 0; overflow: hidden; }
+.desliza-corte::after { content: ''; display: block; height: var(--espaco); }
+.form-pagto > .desliza { --espaco: 16px; } /* o gap de .conteudo.form */
+.bloco-cartao > .desliza { --espaco: 14px; margin-inline: -14px; }
+.bloco-cartao > .desliza > .desliza-corte { padding-inline: 14px; } /* o contorno do foco não é cortado dos lados */
+.grupo-primeira { display: flex; flex-direction: column; gap: 14px; }
 .bloco-parc .caixa { min-height: 48px; border: 0; background: none; width: 100%; font: inherit; }
 .bloco-parc .dentro { padding: 2px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
 .bloco-parc [data-depois]:empty, .bloco-cartao [data-parcelas-cartao]:empty { display: none; }

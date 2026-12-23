@@ -16,7 +16,6 @@ import {
   pagamentosDaOS, subtotalOS, pagamentoOS,
 } from '../regras.js';
 import { ehCartao, ehCredito, MAX_PARCELAS, somarMeses, recebimentosDoPagamento } from '../modelo.js';
-import { redesenharMantendo } from './comum.js';
 
 const reais = (n) => formatarReais(n || 0);
 const lerDigitado = (t) => numeroValor(String(t || '').trim()) || 0;
@@ -145,18 +144,25 @@ export function telaPagamento({ id, parte, raiz }) {
       <div class="linha-chips" id="grupo-${campo}" data-obrig-grupo>${opcoes.map(([v, t]) => chip(t, r[campo] === v, `data-escolha="${campo}:${v}"`, 'chip-bloco')).join('')}</div>
     </div>`;
 
-  function cartaoHtml() {
-    if (!r.formas.some(ehCartao)) return '';
-    const n = nParcelas();
-    return `<section class="bloco-cartao" aria-label="Cartão">
-      ${temCredito() ? `<div class="grupo"><label for="parcelas" class="rot">Número de parcelas</label>
-        <select id="parcelas" class="campo">${Array.from({ length: MAX_PARCELAS }, (_, i) => `<option value="${i + 1}"${i + 1 === n ? ' selected' : ''}>${i + 1}x</option>`).join('')}</select></div>` : ''}
+  /** Partes que abrem e recolhem com animação (.desliza no CSS): ficam sempre na tela, e aqui se diz quando aparecem. */
+  const ABERTO = {
+    parcial: () => r.parcelado,
+    cartao: () => r.formas.some(ehCartao),
+    parcelas: temCredito,
+    recebido: () => r.juros === 'eu',
+    recebimento: () => nParcelas() > 1,
+    primeira: () => nParcelas() > 1 && r.recebimento === 'mensal',
+  };
+  const desliza = (nome, html) => `<div class="desliza${ABERTO[nome]() ? ' aberto' : ''}" data-desliza="${nome}"${ABERTO[nome]() ? '' : ' inert'}><div class="desliza-corte">${html}</div></div>`;
+
+  const cartaoHtml = () => desliza('cartao', `<section class="bloco-cartao" aria-label="Cartão">
+      ${desliza('parcelas', `<div class="grupo"><label for="parcelas" class="rot">Número de parcelas</label>
+        <select id="parcelas" class="campo">${Array.from({ length: MAX_PARCELAS }, (_, i) => `<option value="${i + 1}"${i + 1 === nParcelas() ? ' selected' : ''}>${i + 1}x</option>`).join('')}</select></div>`)}
       ${escolha('juros', 'Quem pagou os juros ou a taxa?', [['cliente', 'O cliente'], ['eu', 'Eu']])}
-      ${r.juros === 'eu' ? campoReais('recebido', 'Valor recebido', r.recebidoTxt) : ''}
-      ${n > 1 ? escolha('recebimento', 'Como você vai receber?', [['avista', 'À vista'], ['mensal', 'Mês a mês']]) : ''}
-      ${n > 1 && r.recebimento === 'mensal' ? campoData('primeira', 'Data da primeira parcela', primeiraParcela()) + `<div data-parcelas-cartao>${parcelasCartaoHtml()}</div>` : ''}
-    </section>`;
-  }
+      ${desliza('recebido', campoReais('recebido', 'Valor recebido', r.recebidoTxt))}
+      ${desliza('recebimento', escolha('recebimento', 'Como você vai receber?', [['avista', 'À vista'], ['mensal', 'Mês a mês']]))}
+      ${desliza('primeira', `<div class="grupo-primeira">${campoData('primeira', 'Data da primeira parcela', primeiraParcela())}<div data-parcelas-cartao>${parcelasCartaoHtml()}</div></div>`)}
+    </section>`);
 
   function desenhar() {
     const { falta } = conta();
@@ -170,11 +176,11 @@ export function telaPagamento({ id, parte, raiz }) {
           <div class="bloco-parc${r.parcelado ? ' on' : ''}">
             <button type="button" class="caixa${r.parcelado ? ' marcada' : ''}" role="checkbox" aria-checked="${r.parcelado}" data-parcelado>
               <span class="caixa-quadro">${icone.marcado()}</span><span class="caixa-textos"><span class="t">Registrar pagamento parcial</span></span></button>
-            <div class="parc-desliza"${r.parcelado ? '' : ' inert'}><div class="parc-corte"><div class="dentro">
+            ${desliza('parcial', `<div class="dentro">
               ${campoReais('valor', 'Valor do pagamento parcial', r.valorTxt, { depois: `<button type="button" class="btn-falta" data-preencher>Preencher com ${reais(falta)}</button>` })}
               ${campoReais('acrescimo', 'Acréscimo', r.acrescimoTxt, { opcional: true })}
               <div data-depois>${depoisHtml()}</div>
-            </div></div></div>
+            </div>`)}
           </div>
           <fieldset class="grupo-fs">
             <legend class="rot">Forma de pagamento <span class="opc">(opcional)</span></legend>
@@ -189,7 +195,6 @@ export function telaPagamento({ id, parte, raiz }) {
     </div>`;
     ligar();
   }
-  const redesenhar = () => redesenharMantendo(raiz, desenhar);
 
   /** Refaz só o que depende dos valores, sem mexer no campo em que se está digitando. */
   function atualizarContas() {
@@ -208,7 +213,7 @@ export function telaPagamento({ id, parte, raiz }) {
       q('[data-preencher]').textContent = 'Preencher com ' + reais(falta);
       q('[data-depois]').innerHTML = depoisHtml();
     }
-    if (q('[data-parcelas-cartao]')) q('[data-parcelas-cartao]').innerHTML = parcelasCartaoHtml();
+    if (ABERTO.cartao() && ABERTO.primeira()) q('[data-parcelas-cartao]').innerHTML = parcelasCartaoHtml();
   }
 
   function ligar() {
@@ -236,11 +241,11 @@ export function telaPagamento({ id, parte, raiz }) {
     raiz.querySelectorAll('[data-escolha]').forEach((b) => b.addEventListener('click', () => {
       const [campo, v] = b.dataset.escolha.split(':');
       r[campo] = v;
-      redesenhar();
+      atualizarTela();
     }));
     raiz.querySelector('[data-parcelado]').addEventListener('click', () => {
       marcarParcelado(!r.parcelado);
-      mostrarParcelado();
+      atualizarTela();
     });
     raiz.querySelector('[data-preencher]').addEventListener('click', () => { r.segueFalta = true; atualizarContas(); });
     raiz.querySelector('[data-enviar]').addEventListener('click', enviar);
@@ -256,17 +261,32 @@ export function telaPagamento({ id, parte, raiz }) {
     if (!sim) r.acrescimoTxt = paraCampo(os.Acrescimo);
   }
 
-  /** Abre ou recolhe o quadro sem redesenhar a tela, para a animação do CSS (.parc-desliza) acontecer. */
-  function mostrarParcelado() {
+  /**
+   * Põe na tela o que mudou em r (marcados, partes abertas e campos), sem redesenhar: redesenhar cortaria as animações
+   * e faria a tela tremer. O que está recolhido fica como estava, para não mudar de tamanho enquanto some.
+   */
+  function atualizarTela() {
     const q = (sel) => raiz.querySelector(sel);
+    const marcar = (el, sim) => { el.classList.toggle('sel', sim); el.setAttribute('aria-pressed', sim); };
+    const por = (sel, valor) => { const el = q(sel); if (el.value !== String(valor)) el.value = valor; };
     q('.bloco-parc').classList.toggle('on', r.parcelado);
     q('[data-parcelado]').classList.toggle('marcada', r.parcelado);
     q('[data-parcelado]').setAttribute('aria-checked', r.parcelado);
-    q('.parc-desliza').inert = !r.parcelado;
-    if (r.parcelado) {
-      q('#valor').value = r.valorTxt;
-      q('#acrescimo').value = r.acrescimoTxt;
-    }
+    raiz.querySelectorAll('[data-forma]').forEach((b) => marcar(b, r.formas.includes(b.dataset.forma)));
+    raiz.querySelectorAll('[data-escolha]').forEach((b) => {
+      const [campo, v] = b.dataset.escolha.split(':');
+      marcar(b, r[campo] === v);
+    });
+    // Com o quadro do cartão recolhendo, o que está dentro dele não se mexe.
+    raiz.querySelectorAll('[data-desliza]').forEach((el) => {
+      const nome = el.dataset.desliza;
+      if (!ABERTO.cartao() && nome !== 'cartao' && nome !== 'parcial') return;
+      el.classList.toggle('aberto', ABERTO[nome]());
+      el.inert = !ABERTO[nome]();
+    });
+    if (r.parcelado) { por('#valor', r.valorTxt); por('#acrescimo', r.acrescimoTxt); }
+    if (temCredito()) por('#parcelas', r.parcelas);
+    if (ABERTO.primeira()) por('#primeira', primeiraParcela());
     atualizarContas();
   }
 
@@ -277,7 +297,7 @@ export function telaPagamento({ id, parte, raiz }) {
     const antes = { formas: r.formas, parcelas: r.parcelas };
     mudar();
     if (!temCredito()) r.parcelas = 1;
-    redesenhar();
+    atualizarTela();
     if (nParcelas() < 2 || r.formas.length < 2) return;
     const outras = r.formas.filter((f) => !ehCredito(f));
     const [artigo, nome] = NOME_FORMA[outras[0]];
@@ -290,7 +310,7 @@ export function telaPagamento({ id, parte, raiz }) {
       <button type="button" class="btn btn-texto" data-nao>Cancelar</button>`, {
       rotulo: 'tit-sep',
       // Cancelar, tocar fora ou voltar: desfaz só o último toque.
-      aoFechar: () => { if (!escolheu && location.hash.includes('/pagamento')) { Object.assign(r, antes); redesenhar(); } },
+      aoFechar: () => { if (!escolheu && location.hash.includes('/pagamento')) { Object.assign(r, antes); atualizarTela(); } },
     });
     const separar = (formas) => {
       escolheu = true;
@@ -298,7 +318,7 @@ export function telaPagamento({ id, parte, raiz }) {
       if (!temCredito()) r.parcelas = 1;
       marcarParceladoVazio();
       f.fechar();
-      redesenhar();
+      atualizarTela();
     };
     f.el.querySelector('[data-outras]').addEventListener('click', () => separar(outras));
     f.el.querySelector('[data-cartao]').addEventListener('click', () => separar([CREDITO]));

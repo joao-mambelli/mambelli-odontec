@@ -1,6 +1,6 @@
 /** Textos e peças de status usados em várias telas. */
 import * as dados from '../dados.js';
-import { esc, chip, icone, registrarPopup, abrirFolha } from '../ui.js';
+import { esc, chip, icone, registrarPopup, abrirFolha, atualizarObrigatorios } from '../ui.js';
 import { numeroDoMes, mesDoNumero } from '../modelo.js';
 import {
   dataServico, validaAteMesAno, seloStatus, marcaModelo, textoIdentificacao, formatarMesAno, formatarReais,
@@ -180,6 +180,8 @@ export function redesenharMantendo(raiz, desenhar) {
     : null;
   if (raiz.querySelector('.resumo.compacto')) raiz.dataset.manterCompacto = '1'; // lido por ligarResumoCompacto
   desenhar();
+  // Já com os avisos "Obrigatório": se entrassem só depois, a tela encolheria e cresceria de novo (tremor).
+  atualizarObrigatorios(raiz);
   ROLAVEIS.forEach((sel, i) => { const el = raiz.querySelector(sel); if (el) el.scrollTop = rolagens[i]; });
   if (chaveFoco) {
     const el = raiz.querySelector(chaveFoco);

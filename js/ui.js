@@ -5,7 +5,7 @@
 import { corSobreposta } from './regras.js';
 
 /** Versão do app mostrada em Ajustes › Perfil. Mudar junto com VERSAO no sw.js. */
-export const VERSAO_APP = 129;
+export const VERSAO_APP = 130;
 
 /** Escapa texto vindo da planilha antes de pôr no HTML. */
 export function esc(valor) {
