@@ -37,14 +37,14 @@ const RAIO_CARTAO = px(6);
 const ESPACO_ETIQUETA = { x: px(10), y: px(2), raio: px(4) };
 
 /** "1 × R$ 250,00", "30 km × R$ 1,50", "2 horas × R$ 80,00". */
-function contaProc(p) {
+export function contaProc(p) {
   const n = numero(p.Quantidade) || 1;
   const qtd = p.Unidade === 'km' || p.Unidade === 'hora' ? textoQuantidade(p) : String(n).replace('.', ',');
   return qtd + ' × ' + reais(numero(p.ValorUnitario));
 }
 
 /** "Certificado válido até 12/2027" ou "Sem renovação de validade" (só em tipo que gera certificado). */
-function linhaInfo(item, equipamento, geraCertificado) {
+export function linhaInfo(item, equipamento, geraCertificado) {
   const partes = [];
   if (equipamento && geraCertificado(equipamento.Tipo)) {
     const ate = validaAteMesAno(item);
@@ -172,9 +172,9 @@ const ENTRE_SECOES = px(18);
 /**
  * Definição do documento.
  * d = { os, itens: [{ item, procs, equipamento }], gerais, cliente, perfil, geraCertificado(tipo), logo, assinatura, emitidaEm }
- * medidas = posições da primeira montagem (null na primeira).
+ * medidas = posições da primeira montagem (null na primeira). medir = na primeira, recebe cada pedaço já posicionado.
  */
-export function definicaoOS(d, medidas = null) {
+export function definicaoOS(d, medidas = null, medir = null) {
   const { os, itens, gerais, cliente, perfil } = d;
   const tot = totaisOS(itens, gerais, os.Desconto, os.Acrescimo);
   const subtotal = tot.equipamentos + tot.gerais;
@@ -334,21 +334,11 @@ export function definicaoOS(d, medidas = null) {
     info: { title: 'OS ' + (os.Numero || '') + ' - ' + (os.ClienteNome || ''), author: perfil.nome || '', creator: perfil.nome || '' },
     defaultStyle: { font: 'Inter', fontSize: px(14), lineHeight: 1.45, lineHeightMode: 'css', color: COR.texto },
     content: conteudo,
-    ...(medidas ? {} : { pageBreakBefore: medir }),
+    ...(medir ? { pageBreakBefore: medir } : {}),
   };
 }
 
 // ---------- Medidas e desenhos da segunda montagem ----------
-
-let medidasColetadas = null;
-
-/** Chamado pelo pdfmake para cada pedaço já posicionado: guarda topo e esquerda dos marcadores. */
-function medir(no) {
-  if (medidasColetadas && no.id && no.startPosition) {
-    medidasColetadas[no.id] = { topo: no.startPosition.top, esquerda: no.startPosition.left };
-  }
-  return false;
-}
 
 /** Pontos de um quarto de círculo (para as máscaras dos cantos). */
 function arco(cx, cy, r, de, ate) {
@@ -407,12 +397,13 @@ function acrescentarDesenhos(conteudo, m, quantos, pagamento) {
  * Devolve o documento final (getBase64, getBlob…).
  */
 export async function montarPdfOS(criar, d) {
-  medidasColetadas = {};
-  try {
-    await criar(definicaoOS(d)).getBuffer();
-    const medidas = medidasColetadas;
-    return criar(definicaoOS(d, medidas));
-  } finally {
-    medidasColetadas = null;
-  }
+  // As medidas são só desta montagem: o histórico gera várias versões ao mesmo tempo.
+  const medidas = {};
+  // Chamado pelo pdfmake para cada pedaço já posicionado: guarda topo e esquerda dos marcadores.
+  const medir = (no) => {
+    if (no.id && no.startPosition) medidas[no.id] = { topo: no.startPosition.top, esquerda: no.startPosition.left };
+    return false;
+  };
+  await criar(definicaoOS(d, null, medir)).getBuffer();
+  return criar(definicaoOS(d, medidas));
 }

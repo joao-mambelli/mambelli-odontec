@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { entradaVia, textoParaPdf, definicaoParaPdf, medidasImagem } from '../js/gerar-pdf.js';
-import { definicaoOS } from '../js/pdf-os.js';
+import { definicaoOS, montarPdfOS } from '../js/pdf-os.js';
 import { pagamentoOS, tiposDaOS } from '../js/regras.js';
 
 const osCompleta = (campos) => ({
@@ -76,4 +76,22 @@ test('PDF da OS: tipo do equipamento acima da marca e do modelo', () => {
   assert.deepEqual(cabecalho({ Tipo: 'AUTOCLAVE', Marca: 'CRISTÓFOLI', Modelo: 'VITALE 21', NumeroSerie: '' }).slice(0, 2), ['AUTOCLAVE', 'CRISTÓFOLI VITALE 21']);
   // Sem marca nem modelo, o tipo fica na linha do nome.
   assert.equal(cabecalho({ Tipo: 'AUTOCLAVE', Marca: '', Modelo: '', NumeroSerie: '' })[0], 'AUTOCLAVE');
+});
+
+test('via da OS: gerar várias versões ao mesmo tempo (histórico) não mistura as medidas da etiqueta do pagamento', async () => {
+  // Imita o pdfmake: a primeira montagem demora e informa a posição da etiqueta; a segunda só recebe a definição.
+  const criar = (topo, espera) => (def) => ({
+    def,
+    getBuffer: async () => {
+      if (!def.pageBreakBefore) return;
+      await new Promise((ok) => { setTimeout(ok, espera); });
+      def.pageBreakBefore({ id: 'etiqueta', startPosition: { top: topo, left: 200 } });
+      await new Promise((ok) => { setTimeout(ok, espera); });
+    },
+  });
+  const d = { ...osCompleta(), cliente: null, perfil: {}, geraCertificado: () => false };
+  const versoes = [[100, 5], [300, 15], [500, 1]];
+  const docs = await Promise.all(versoes.map(([topo, espera]) => montarPdfOS(criar(topo, espera), d)));
+  const fundos = docs.map(({ def }) => def.content.flatMap((n) => n.canvas || []).find((c) => c.color === '#FCEBD9'));
+  assert.deepEqual(fundos.map((f) => f && f.y + 1.5), [100, 300, 500]);
 });

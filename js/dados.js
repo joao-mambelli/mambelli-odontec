@@ -122,6 +122,7 @@ export function zerar() {
   equipamentos.clear();
   ordens.clear();
   historicos.clear();
+  ultimasFotos.clear();
   pararEscutas();
   cfg = novaCfg();
   listas.os = null;
@@ -353,6 +354,27 @@ export async function carregarHistorico(osId, documento) {
 }
 /** Compartilhamentos de um documento da OS, do mais novo para o mais antigo (depois de carregarHistorico). */
 export const historico = (osId, documento) => historicos.get(osId + '/' + documento) || [];
+
+/** Última foto de cada documento compartilhado da OS, para dizer o que mudou depois dela. */
+const ultimasFotos = new Map();
+/** A foto do último compartilhamento (depois de carregarUltimasFotos), ou null se não deu para ler. */
+export function ultimaFoto(os, documento) {
+  const ultimo = (os.compartilhado || {})[documento];
+  const foto = ultimasFotos.get(os.ID + '/' + documento);
+  return ultimo && foto && foto.em === ultimo.em ? foto : null;
+}
+/** Lê as últimas fotos da OS que ainda não estão na memória. Sem elas, a tela só não mostra a lista de modificações. */
+async function carregarUltimasFotos(os) {
+  await Promise.all(Object.keys(os.compartilhado || {}).filter((documento) => !ultimaFoto(os, documento)).map(async (documento) => {
+    try {
+      const snap = await lerConsulta(query(collection(db, 'os', String(os.ID), 'compartilhamentos'),
+        where('documento', '==', documento), orderBy('em', 'desc'), limit(1)));
+      if (snap.docs.length) ultimasFotos.set(os.ID + '/' + documento, registro(snap.docs[0]));
+    } catch (erro) {
+      console.error('Última foto', documento, erro);
+    }
+  }));
+}
 
 /** Uma versão de imagem ou modelo (documento imagens/{hash}), guardada na memória. */
 const imagens = new Map();
@@ -647,6 +669,11 @@ export async function carregarRota(caminho, busca) {
   }
   if ((m = caminho.match(/^os\/(\d+)\/historico\/(via|certificados)$/))) {
     const [o] = await Promise.all([carregarOS(m[1]), carregarHistorico(m[1], m[2])]);
+    return o;
+  }
+  if ((m = caminho.match(/^os\/(\d+)$/))) {
+    const o = await carregarOS(m[1]);
+    if (o) await carregarUltimasFotos(o);
     return o;
   }
   if ((m = caminho.match(/^os\/(\d+)/))) return carregarOS(m[1]);

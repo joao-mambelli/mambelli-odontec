@@ -8,7 +8,7 @@
  * guarda a própria cópia dos dados no aparelho. O gerador de PDF (js/vendor/pdfmake*.js), o pdf.js (js/vendor/pdfjs:
  * imagem da OS e visualizador) e as fontes não entram na lista: são guardados na primeira vez em que a via da OS é gerada.
  */
-const VERSAO = 'odontec-v130'; // mudar junto com VERSAO_APP em js/ui.js
+const VERSAO = 'odontec-v131'; // mudar junto com VERSAO_APP em js/ui.js
 const ARQUIVOS = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const ARQUIVOS = [
   './js/app.js',
   './js/acoes.js',
   './js/banco.js',
+  './js/comparar.js',
   './js/config.js',
   './js/dados.js',
   './js/modelo.js',
@@ -41,6 +42,7 @@ const ARQUIVOS = [
   './js/telas/estatisticas.js',
   './js/telas/form-cliente.js',
   './js/telas/form-equipamento.js',
+  './js/telas/modificacoes.js',
   './js/telas/os-detalhe.js',
   './js/telas/os-form.js',
   './js/telas/os-lista.js',

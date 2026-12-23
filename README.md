@@ -63,6 +63,7 @@ Celular (PWA no GitHub Pages)
 | `js/regras.js` | Regras puras: datas, validade, valores, textos e máscaras |
 | `js/gerar-pdf.js`, `js/pdf-os.js`, `js/pdf-certificado.js` | Geração da via da OS (montada em PDF e convertida em imagem) e dos certificados (PDF) |
 | `js/teclado.js`, `js/teclado-valor.js` | Comportamento do teclado do celular e o teclado numérico do app |
+| `js/comparar.js` | O que mudou entre duas versões de um documento compartilhado (aviso da OS e histórico) |
 | `js/ui.js`, `js/telas/` | Peças de tela e uma tela (ou grupo de telas) por arquivo |
 | `js/config.js` | Configuração pública do Firebase; em `localhost` o app usa os emuladores |
 | `js/vendor/` | Firebase (empacotado com esbuild), pdfmake e pdf.js |

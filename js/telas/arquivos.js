@@ -3,7 +3,7 @@
  * A via sai em imagem (PNG) e os certificados em PDF, gerados na hora, no aparelho (js/gerar-pdf.js);
  * não ficam guardados. Cada compartilhamento
  * concluído grava uma foto (os dados impressos e as versões das imagens); se algo muda depois, a seção avisa e o
- * botão passa a "Gerar nova versão e compartilhar". O ícone de relógio abre o histórico, que gera de novo o
+ * botão passa a "Gerar nova versão e compartilhar"; tocar no aviso mostra o que mudou (js/comparar.js). O ícone de relógio abre o histórico, que gera de novo o
  * documento de cada foto (compartilhar de lá não grava foto nova).
  * Os arquivos são preparados em segundo plano assim que a tela abre, para que o toque em Compartilhar abra direto o
  * compartilhar do Android (ele só abre logo depois de um toque).
@@ -17,6 +17,8 @@ import {
 import { ehImportada, separarTipo } from '../regras.js';
 import { tipoENome } from './comum.js';
 import { situacaoDocumento, gerarDocumento, abrirPdf } from '../gerar-pdf.js';
+import { comparar } from '../comparar.js';
+import { avisoModificacoes, entreVersoes, ligarModificacoes } from './modificacoes.js';
 
 const ICONE_CERT = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F5F5F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path d="M9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5"/></svg>';
 const ICONE_OLHO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -45,6 +47,14 @@ function linha(iconeHtml, titulo, detalhe, abrirAttrs, tipo = '') {
 }
 
 const faixa = (texto) => `<div class="arq-aviso" role="status">${ICONE_ALERTA}<span>${esc(texto)}</span></div>`;
+
+/** Aviso de modificações depois do último compartilhamento, com a lista do que mudou (se a última foto está na memória). */
+function avisoDeModificado(os, sit) {
+  if (!sit.modificado) return '';
+  const foto = dados.ultimaFoto(os, sit.documento);
+  return avisoModificacoes('Houve modificações depois do último compartilhamento, em ' + dataHora(sit.ultimo.em) + '.',
+    foto && comparar(sit.documento, foto, sit));
+}
 
 /** Título da seção, com o relógio do histórico à direita (só depois do primeiro compartilhamento). */
 function tituloSecao(idTitulo, tituloHtml, documento, osId, comHistorico) {
@@ -81,7 +91,7 @@ export function secaoArquivos(c) {
     partes.push(`<section aria-labelledby="tit-via" class="secao-lista">
       ${tituloSecao('tit-via', 'Via da OS', 'via', os.ID, !!via.ultimo)}
       <div class="cartao arq-cartao">
-        ${via.modificado ? faixa('Houve modificações depois do último compartilhamento, em ' + dataHora(via.ultimo.em) + '.') : ''}
+        ${avisoDeModificado(os, via)}
         ${linha(ICONE_DOC, 'OS ' + (os.Numero || '—'), 'Imagem', 'data-abrir="via"')}
         ${botaoCompartilhar('Compartilhar', 'via', via.modificado)}
       </div>
@@ -98,7 +108,7 @@ export function secaoArquivos(c) {
     partes.push(`<section aria-labelledby="tit-cert" class="secao-lista">
       ${tituloSecao('tit-cert', titulo, 'certificados', os.ID, !!cert.ultimo)}
       <div class="cartao arq-cartao">
-        ${cert.modificado ? faixa('Houve modificações depois do último compartilhamento, em ' + dataHora(cert.ultimo.em) + '.') : ''}
+        ${avisoDeModificado(os, cert)}
         ${lista.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="certificados" data-item="${esc(x.itemId)}"`, x.tipo)).join('')}
         ${botaoCompartilhar(n > 1 ? `Compartilhar os ${n} certificados` : 'Compartilhar', 'certificados', cert.modificado)}
       </div>
@@ -117,6 +127,7 @@ export function secaoArquivos(c) {
  */
 export function ligarArquivos(raiz, c, redesenhar) {
   if (c.os.ExcluidoEm || ehImportada(c.os)) return;
+  ligarModificacoes(raiz);
   const sit = { via: situacaoDocumento(c, 'via'), certificados: situacaoDocumento(c, 'certificados') };
   situacoes.set(raiz, sit);
   const osId = c.os.ID;
@@ -261,6 +272,7 @@ export function telaHistorico({ id, parte, raiz }) {
     <main class="conteudo historico">
       ${versoes.length ? versoes.map((v, i) => {
         const titulo = dataHora(v.em);
+        const antiga = versoes[i + 1]; // a mais nova vem em cima
         const linhas = documento === 'via'
           ? linha(ICONE_DOC, 'OS ' + v.entrada.os.Numero, 'Imagem', `data-abrir="${i}"`)
           : v.entrada.certificados.map((x) => linha(ICONE_CERT, x.nome, x.validade ? 'Válido até ' + x.validade : '', `data-abrir="${i}" data-item="${esc(x.itemId)}"`, x.tipo)).join('');
@@ -271,7 +283,7 @@ export function telaHistorico({ id, parte, raiz }) {
             ${linhas}
             <button type="button" class="btn-peq btn-compartilhar" data-compartilhar="${i}">${icone.compartilhar()}${n > 1 ? `Compartilhar os ${n} certificados` : 'Compartilhar'}</button>
           </div>
-        </section>`;
+        </section>${antiga ? entreVersoes(v.impressao === antiga.impressao ? { total: 0 } : comparar(documento, antiga, v), dataHora(antiga.em), titulo) : ''}`;
       }).join('') : '<p class="vazio">Nenhum compartilhamento.</p>'}
     </main>
   </div>`;
@@ -283,6 +295,7 @@ export function telaHistorico({ id, parte, raiz }) {
   raiz.querySelectorAll('[data-abrir]').forEach((b) => {
     b.addEventListener('click', () => abrir(versoes[Number(b.dataset.abrir)], b.dataset.item || ''));
   });
+  ligarModificacoes(raiz);
   document.title = 'Histórico · OS ' + (os ? os.Numero : id);
   return { pai: 'os/' + id };
 }
