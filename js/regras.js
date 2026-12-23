@@ -525,8 +525,12 @@ export function valorDigitadoValido(s) {
   return /^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(t);
 }
 
+/** Corta em tantas casas decimais, sempre para baixo (3,382 → 3,3). A folga cobre a imprecisão do computador (0,1 + 0,2). */
+const paraBaixo = (v, casas) => Math.floor(v * 10 ** casas + 1e-6) / 10 ** casas;
+
+/** Reais → R$ mil com uma casa decimal, arredondado para baixo: 3382 → '3,3'. */
 export function milComVirgula(n) {
-  return (n / 1000).toFixed(1).replace('.', ',');
+  return paraBaixo(n / 1000, 1).toFixed(1).replace('.', ',');
 }
 
 // ---------- Escala do gráfico de área (Estatísticas, mais de 12 meses) ----------
@@ -559,8 +563,8 @@ export function marcasEscala(max, inteiro = false) {
   return marcas.filter((v) => v < max - FOLGA);
 }
 export const numeroEscala = (v) => String(Number(v.toFixed(6))).replace('.', ',');
-/** O maior valor, em R$ mil: 1 casa decimal, e mais uma a cada casa que o arredondamento desce. */
-export const maximoEscala = (v) => numeroEscala(Number(v.toFixed(1 + casasEscala(v))));
+/** O maior valor, em R$ mil, arredondado para baixo: 1 casa decimal, e mais uma a cada casa que o arredondamento desce. */
+export const maximoEscala = (v) => numeroEscala(paraBaixo(v, 1 + casasEscala(v)));
 
 // ---------- Máscaras ----------
 

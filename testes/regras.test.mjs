@@ -169,7 +169,11 @@ test('valores em reais', () => {
   assert.ok(r.valorDigitadoValido(''));
   assert.ok(!r.valorDigitadoValido('35,555'));
   assert.ok(!r.valorDigitadoValido('abc'));
-  assert.equal(r.milComVirgula(14250), '14,3');
+  // Em R$ mil, sempre para baixo.
+  assert.equal(r.milComVirgula(14250), '14,2');
+  assert.equal(r.milComVirgula(3382), '3,3');
+  assert.equal(r.milComVirgula(3399.99), '3,3');
+  for (let n = 0; n <= 20000; n += 100) assert.equal(r.milComVirgula(n), Math.floor(n / 1000) + ',' + (n % 1000) / 100);
 });
 
 test('máscaras e telefone internacional', () => {
@@ -271,6 +275,8 @@ test('escala do gráfico de área: maior valor ÷ 4 para baixo, e mais linhas se
   assert.equal(valores(0.9), '0 · 0,225 · 0,45 · 0,675 · 0,9');
   assert.equal(valores(0.8), '0 · 0,2 · 0,4 · 0,6 · 0,8');
   assert.equal(valores(0.15), '0 · 0,025 · 0,05 · 0,075 · 0,1 · 0,125 · 0,15');
+  assert.equal(r.maximoEscala(3.382), '3,3');
+  assert.equal(r.maximoEscala(0.199), '0,19');
   assert.equal(valores(0.06), '0 · 0,015 · 0,03 · 0,045 · 0,06');
   // Quantidade de OS: só números inteiros.
   assert.equal(quantidade(26), '0 · 6 · 12 · 18 · 26');

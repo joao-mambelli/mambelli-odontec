@@ -3,7 +3,7 @@
  * Filtro de meses (chips no começo da página): ano atual (janeiro a dezembro), 1 ano, 6 meses (o padrão) e 3 meses (o mês atual
  * e os anteriores) e Período (dois campos de mês e ano, ver escolherMes). Vale para tudo na tela.
  * Até 12 meses, gráficos de colunas; com mais de 12, de área (ver area).
- * Números do topo: OS concluídas, no mês da conclusão.
+ * Números do topo: serviços e clientes, das OS concluídas, no mês da conclusão; o valor é a soma do recebido (verde) do gráfico de valores.
  * Quadro "Quantidade de OS": toda OS (qualquer tipo, situação ou pagamento), pela conclusão ou, se não concluída,
  * pela expedição. "Por mês" (gráfico de serviços): azul = concluídas (mês da conclusão), laranja = abertas e reabertas (mês da expedição);
  * a sem cobrança fica listrada na cor da situação. Gráfico de valores: verde = recebido (no mês em que entrou), vermelho = o que falta
@@ -262,7 +262,7 @@ export function telaEstatisticas({ raiz }) {
         <div class="numeros">
           <div class="cartao numero"><span class="n n-grande">${est.total}</span><span class="r">Serviços</span></div>
           <div class="cartao numero"><span class="n n-grande">${est.clientesAtendidos}</span><span class="r">Clientes atendidos</span></div>
-          <div class="cartao numero"><span class="n n-grande sem-quebra">${milComVirgula(est.faturado)} mil</span><span class="r">Valor dos serviços (R$)</span></div>
+          <div class="cartao numero"><span class="n n-grande sem-quebra">${milComVirgula(est.recebido)} mil</span><span class="r">Valor dos serviços (R$)</span></div>
         </div>
         <section aria-label="Valor dos serviços por mês" class="cartao painel">
           <h2 class="faixa-titulo">Valor dos serviços por mês</h2>

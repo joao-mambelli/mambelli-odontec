@@ -1040,8 +1040,12 @@ body.com-teclado-valor .tela > .conteudo::after { display: none; }
 .tab-linha.tab-falta span { font-weight: 700; font-size: 1rem; color: var(--texto); }
 .form-pagto { display: flex; flex-direction: column; gap: inherit; }
 .form-pagto[hidden] { display: none; }
-.bloco-parc { background: #FFFFFF; border: 1px solid var(--borda-cartao); border-radius: 12px; display: flex; flex-direction: column; }
-.bloco-parc.on { border: 1.5px solid var(--primaria); }
+.bloco-parc { background: #FFFFFF; border: 1px solid var(--borda-cartao); border-radius: 12px; display: flex; flex-direction: column; transition: border-color var(--t2) ease, box-shadow var(--t2) ease; }
+/* A borda mais grossa vem da sombra, por dentro: se mudasse a largura dela, a caixa e o texto sairiam do lugar. */
+.bloco-parc.on { border-color: var(--primaria); box-shadow: inset 0 0 0 0.5px var(--primaria); }
+.parc-desliza { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--t2) ease, opacity var(--t2) ease; }
+.bloco-parc.on .parc-desliza { grid-template-rows: 1fr; opacity: 1; }
+.parc-corte { min-height: 0; overflow: hidden; }
 .bloco-parc .caixa { min-height: 48px; border: 0; background: none; width: 100%; font: inherit; }
 .bloco-parc .dentro { padding: 2px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
 .bloco-parc [data-depois]:empty, .bloco-cartao [data-parcelas-cartao]:empty { display: none; }

@@ -854,17 +854,20 @@ export function lerPeriodo(docDoAno, de, ate, hoje = Infinity) {
     });
     return r;
   };
+  const pagoMes = porMes('pagoMes', (c) => c / 100).map((v, i) => (de + i > hoje ? 0 : v));
   const nomes = Object.assign({}, ...anos.map((a) => docs.get(a).nomes || {}));
   return {
     meses,
     total: soma('total'),
     clientesAtendidos: Object.values(juntar('porCliente')).filter((n) => n > 0).length,
     faturado: soma('faturado') / 100,
+    // Número do topo: tudo o que o gráfico de valores mostra como recebido, de OS concluída ou não, paga toda ou em parte.
+    recebido: centavos(pagoMes.reduce((t, v) => t + v, 0)) / 100,
     concluidasMes: porMes('concluidasMes'),
     abertasMes: porMes('abertasMes'),
     concluidasSemCobMes: porMes('concluidasSemCobMes'),
     abertasSemCobMes: porMes('abertasSemCobMes'),
-    pagoMes: porMes('pagoMes', (c) => c / 100).map((v, i) => (de + i > hoje ? 0 : v)),
+    pagoMes,
     futurasMes: porMes('pagoMes', (c) => c / 100).map((v, i) => (de + i > hoje ? v : 0)),
     naoPagoMes: porMes('naoPagoMes', (c) => c / 100),
     // Quadro "Quantidade de OS" (toda OS do período): os 10 clientes com mais OS; todos os tipos de OS e de equipamento.

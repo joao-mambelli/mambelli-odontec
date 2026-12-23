@@ -273,6 +273,23 @@ test('estatísticas: texto da janela do mês de serviços', () => {
   assert.equal(m.resumoServicosMes(m.lerEstatisticas({ concluidasMes: { 1: 1 }, abertasMes: { 1: 1 } }), 0), '1 concluído, 1 aberto');
 });
 
+test('estatísticas: o valor do topo é o recebido do gráfico, de OS concluída ou não, paga toda ou em parte', () => {
+  const pagou = (Valor) => [{ Valor, Data: '10/12/2026', Formas: 'Pix' }];
+  const base = { ExcluidoEm: '', DataExpedicao: '10/12/2026', Tipos: 'Instalação', ClienteID: 'x', ClienteNome: 'Cliente x', itens: [], procedimentos: [] };
+  const lista = [
+    { ...base, Situacao: 'Concluída', ConcluidaEm: '10/12/2026 10:00', Total: 3000, Pagamentos: pagou(3000) },
+    { ...base, Situacao: 'Aberta', Total: 1000, Pagamentos: pagou(382) },
+    { ...base, Situacao: 'Concluída', ConcluidaEm: '10/12/2026 10:00', Total: 500, Pagamentos: [] },
+  ];
+  const doc = { pagoMes: {} };
+  lista.forEach((os) => {
+    const d = m.deltaEstatisticas(null, m.contabilOS(os, new Map()))[2026];
+    Object.entries(d.pagoMes || {}).forEach(([k, v]) => { doc.pagoMes[k] = (doc.pagoMes[k] || 0) + v; });
+  });
+  const mes = m.numeroDoMes(2026, 12);
+  assert.equal(m.lerPeriodo((a) => (a === 2026 ? doc : null), mes, mes).recebido, 3382);
+});
+
 test('estatísticas: filtro de meses', () => {
   const tiposEquip = new Map([['a', 'Autoclave'], ['b', 'Compressor']]);
   const docs = {};
@@ -492,5 +509,6 @@ test('estatísticas: parcelas de meses que ainda não chegaram ficam à parte', 
   const lido = m.lerPeriodo(() => doc, m.numeroDoMes(2027, 1), m.numeroDoMes(2027, 3), m.numeroDoMes(2027, 2));
   assert.deepEqual(lido.pagoMes, [100, 50, 0]);
   assert.deepEqual(lido.futurasMes, [0, 0, 50]);
+  assert.equal(lido.recebido, 150); // parcela futura não conta
   assert.deepEqual(lido.naoPagoMes, [0, 0, 7]);
 });

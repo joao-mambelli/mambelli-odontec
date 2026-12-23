@@ -1,9 +1,9 @@
 /**
  * Registrar pagamento (#/os/N/pagamento) e Editar pagamento (#/os/N/pagamento/ID).
  *
- * Em cima, a conta da OS ao vivo. Desconto e acréscimo são da OS (o acréscimo só aparece no pagamento parcelado).
- * Sem "Pagamento parcelado", o pagamento é de tudo o que falta; com ele, do valor da parcela. "Preencher com R$ X" põe na
- * parcela tudo o que falta, e o valor acompanha o desconto e o acréscimo até ser digitado à mão.
+ * Em cima, a conta da OS ao vivo. Desconto e acréscimo são da OS (o acréscimo só aparece no pagamento parcial).
+ * Sem "Registrar pagamento parcial", o pagamento é de tudo o que falta; com ele, do valor digitado. "Preencher com R$ X" põe
+ * no campo tudo o que falta, e o valor acompanha o desconto e o acréscimo até ser digitado à mão.
  * Com cartão entre as formas, pergunta quem pagou os juros ou a taxa e, no crédito em 2x ou mais, como o dinheiro vai
  * cair. O crédito em 2x ou mais fica sozinho no pagamento: com outra forma junto, uma folha separa os dois.
  */
@@ -169,12 +169,12 @@ export function telaPagamento({ id, parte, raiz }) {
         <div class="form-pagto" data-pagamento${falta || atual ? '' : ' hidden'}>
           <div class="bloco-parc${r.parcelado ? ' on' : ''}">
             <button type="button" class="caixa${r.parcelado ? ' marcada' : ''}" role="checkbox" aria-checked="${r.parcelado}" data-parcelado>
-              <span class="caixa-quadro">${icone.marcado()}</span><span class="caixa-textos"><span class="t">Pagamento parcelado</span></span></button>
-            ${r.parcelado ? `<div class="dentro">
-              ${campoReais('valor', 'Valor da parcela', r.valorTxt, { depois: `<button type="button" class="btn-falta" data-preencher>Preencher com ${reais(falta)}</button>` })}
+              <span class="caixa-quadro">${icone.marcado()}</span><span class="caixa-textos"><span class="t">Registrar pagamento parcial</span></span></button>
+            <div class="parc-desliza"${r.parcelado ? '' : ' inert'}><div class="parc-corte"><div class="dentro">
+              ${campoReais('valor', 'Valor do pagamento parcial', r.valorTxt, { depois: `<button type="button" class="btn-falta" data-preencher>Preencher com ${reais(falta)}</button>` })}
               ${campoReais('acrescimo', 'Acréscimo', r.acrescimoTxt, { opcional: true })}
               <div data-depois>${depoisHtml()}</div>
-            </div>` : ''}
+            </div></div></div>
           </div>
           <fieldset class="grupo-fs">
             <legend class="rot">Forma de pagamento <span class="opc">(opcional)</span></legend>
@@ -203,8 +203,11 @@ export function telaPagamento({ id, parte, raiz }) {
     q('[data-conta]').innerHTML = contaHtml();
     q('[data-pagamento]').hidden = !falta && !atual;
     q('[data-enviar]').textContent = textoBotao();
-    if (q('[data-preencher]')) q('[data-preencher]').textContent = 'Preencher com ' + reais(falta);
-    if (q('[data-depois]')) q('[data-depois]').innerHTML = depoisHtml();
+    // Desmarcado, o que está dentro do quadro fica como estava, para não mudar de tamanho enquanto recolhe.
+    if (r.parcelado) {
+      q('[data-preencher]').textContent = 'Preencher com ' + reais(falta);
+      q('[data-depois]').innerHTML = depoisHtml();
+    }
     if (q('[data-parcelas-cartao]')) q('[data-parcelas-cartao]').innerHTML = parcelasCartaoHtml();
   }
 
@@ -237,10 +240,9 @@ export function telaPagamento({ id, parte, raiz }) {
     }));
     raiz.querySelector('[data-parcelado]').addEventListener('click', () => {
       marcarParcelado(!r.parcelado);
-      redesenhar();
+      mostrarParcelado();
     });
-    const preencher = raiz.querySelector('[data-preencher]');
-    if (preencher) preencher.addEventListener('click', () => { r.segueFalta = true; atualizarContas(); });
+    raiz.querySelector('[data-preencher]').addEventListener('click', () => { r.segueFalta = true; atualizarContas(); });
     raiz.querySelector('[data-enviar]').addEventListener('click', enviar);
     const exc = raiz.querySelector('[data-excluir]');
     if (exc) exc.addEventListener('click', confirmarExcluir);
@@ -252,6 +254,20 @@ export function telaPagamento({ id, parte, raiz }) {
     r.segueFalta = false;
     // O campo do acréscimo só existe no parcelado: desmarcar desfaz o que foi digitado nele agora.
     if (!sim) r.acrescimoTxt = paraCampo(os.Acrescimo);
+  }
+
+  /** Abre ou recolhe o quadro sem redesenhar a tela, para a animação do CSS (.parc-desliza) acontecer. */
+  function mostrarParcelado() {
+    const q = (sel) => raiz.querySelector(sel);
+    q('.bloco-parc').classList.toggle('on', r.parcelado);
+    q('[data-parcelado]').classList.toggle('marcada', r.parcelado);
+    q('[data-parcelado]').setAttribute('aria-checked', r.parcelado);
+    q('.parc-desliza').inert = !r.parcelado;
+    if (r.parcelado) {
+      q('#valor').value = r.valorTxt;
+      q('#acrescimo').value = r.acrescimoTxt;
+    }
+    atualizarContas();
   }
 
   // ---------- Cartão parcelado com outra forma ----------
@@ -296,7 +312,7 @@ export function telaPagamento({ id, parte, raiz }) {
     const c = conta();
     if (c.desconto > arredondar(subtotal + c.acrescimo) || (atual && !c.total)) return mostrarErro('O desconto é maior que o valor da OS.', 'Desconto inválido');
     if (!atual && !c.falta) return gravar(null);
-    if (!c.valor) return mostrarErro('Informe o valor da parcela.', 'Falta o valor');
+    if (!c.valor) return mostrarErro('Informe o valor do pagamento parcial.', 'Falta o valor');
     if (r.formas.some(ehCartao)) {
       if (!r.juros) return mostrarErro('Informe quem pagou os juros ou a taxa.', 'Falta uma resposta');
       if (r.juros === 'eu') {
